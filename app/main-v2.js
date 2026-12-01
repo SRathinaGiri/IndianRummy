@@ -90,7 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             return {
                 numPlayers: clampNumber(safe.numPlayers, 1, 1, 3),
-                aiDifficulty: ['easy', 'medium', 'hard'].includes(safe.aiDifficulty) ? safe.aiDifficulty : 'hard',
+                aiDifficulty: ['easy', 'medium', 'hard', 'master'].includes(safe.aiDifficulty) ? safe.aiDifficulty : 'hard',
                 hiddenJoker: safe.hiddenJoker !== undefined ? !!safe.hiddenJoker : true,
                 debugMode: !!safe.debugMode,
                 fastMode: safe.fastMode !== undefined ? !!safe.fastMode : true

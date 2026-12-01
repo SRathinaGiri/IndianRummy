@@ -80,6 +80,21 @@ export const DEFAULT_AI_WEIGHTS = Object.freeze({
     disc_keepDrawn: 4, disc_highDiscarded: 6, disc_nearMeldKeep: 1
 });
 
+// "Master" opponent: weights tuned by self-play (training/tune.mjs, Stage 1, generation 45).
+// Checked on 9,000 unseen deals against Hard: +14.1 coins per deal (95% range 13.1 to 15.1),
+// 46% of deals won in a 3-player table (fair share 33%). Main lesson: take from the
+// discard pile only when the card clearly helps.
+export const MASTER_AI_WEIGHTS = Object.freeze({
+    near_joker: 10.853, near_sameRank2: 6.584, near_sameRank1: 4.34, near_suited1: 4.756,
+    near_suited2: 2.788, near_rankDiscarded: 2.194, pot_highDeadwoodSeen: 5.103, pot_valid: 145.628,
+    pot_perMeld: 10.125, pot_perPure: 7.293, pot_twoRuns: 9.865, pick_completesPure: 17.469,
+    pick_completesAny: 5.715, pick_sameRank2: 8.095, pick_sameRank1: 3.763, pick_suitedNeighbor: 2.396,
+    pick_highCardPenalty: 4.773, pick_highCardBelow: 11.079, pick_threshold: 24.297,
+    risk_sameRankAsPickup: 6.206, risk_adjacentToPickup: 17.957, risk_gap2Pickup: 11.1,
+    risk_pickupRank: 6.868, risk_pickupSuit: 2.065, risk_rankDiscarded: 3.578, risk_highCard: 1.575,
+    disc_keepDrawn: 3.777, disc_highDiscarded: 6.105, disc_nearMeldKeep: 1.593
+});
+
 export class RummyGameLogic {
     constructor(playerNames, gameSettings) {
         this.settings = gameSettings;
@@ -426,7 +441,15 @@ export class RummyGameLogic {
 
     // Weights for an AI player: its own set (used in training), else the game's setting, else the defaults.
     _weights(player) {
-        return (player && player.aiWeights) || this.settings.aiWeights || DEFAULT_AI_WEIGHTS;
+        if (player && player.aiWeights) return player.aiWeights;
+        if (this.settings.aiWeights) return this.settings.aiWeights;
+        return this.settings.aiDifficulty === 'master' ? MASTER_AI_WEIGHTS : DEFAULT_AI_WEIGHTS;
+    }
+
+    // Master plays every rule of Hard, only with tuned weights.
+    _isHardLike() {
+        const d = this._aiDifficulty();
+        return d === 'hard' || d === 'master';
     }
 
     _rankIndex(rank) {
@@ -620,7 +643,7 @@ export class RummyGameLogic {
                 if (potentialDiscard.getPoints() >= 10 && this._countDiscardedRank(potentialDiscard.rank) > 0) score -= W.disc_highDiscarded;
             }
 
-            if (difficulty === 'hard') {
+            if (this._isHardLike()) {
                 const keptNearMeldBonus = this._scoreNearMeldCards([potentialDiscard], discardPool, player);
                 score += W.disc_nearMeldKeep * Math.max(0, keptNearMeldBonus);
             }

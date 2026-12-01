@@ -37,3 +37,11 @@ A weight set is genuinely stronger only when `--fresh` shows a range entirely ab
   what others picked up).
 
 Options: `--pop 16 --seeds 240 --players 3 --threads <CPU threads - 2> --bench-every 5 --bench-seeds 1500`.
+
+## Stage 1 result (1 December 2026)
+
+48 generations (about 3 hours on an i5-1135G7). Best weights from generation 45, checked on 9,000
+unseen deals against Hard: **+14.1 coins per deal** (95% range 13.1 to 15.1), 46% of deals won in a
+3-player table (fair share 33%). The biggest change: `pick_threshold` 7 → 24, i.e. take from the
+discard pile only when the card clearly helps. Shipped in the game as the **Master** difficulty
+(`MASTER_AI_WEIGHTS` in `app/rummy-logic.js`).
