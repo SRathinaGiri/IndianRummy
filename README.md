@@ -12,7 +12,9 @@ This is a fully-featured, web-based Rummy card game built with HTML, CSS, and mo
   - Wild Joker & Printed Jokers.
   - Mandatory two sequences, including one pure sequence, for a valid declaration.
   - "Golden Rummy" (a set of three identical cards) is correctly treated as a pure sequence.
-  - Correct point calculation for opponents' deadwood on declaration.
+  - **Winner-collects scoring:** the round winner collects every other player's deadwood points (max 80 each); the highest total wins the game.
+  - **Joker-free double:** a declaration made without using any joker doubles the points collected (a wild-rank card used in its natural place still counts as joker-free).
+  - Wrong declaration costs the declarer 80 points; first player rotates each round; the discard pile is reshuffled when the stock runs out.
 - **Learner Mode:** An optional mode to see the AI's cards and its calculated potential points in real-time, perfect for learning the game's strategy.
 - **Smooth Animations:** All player actions, such as dealing, drawing, and discarding, are represented by clean and logical animations.
 - **Persistent Scoreboard:** Scores and win/loss counts are saved in your browser's local storage so you can continue tracking progress across sessions.

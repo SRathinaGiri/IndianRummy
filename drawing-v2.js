@@ -108,25 +108,8 @@ function drawStatusText(App) {
     ctx.fillStyle = '#FFD700';
     ctx.fillText(statusText, statusX, 150);
 
-    let totalPoints = humanPlayer.hand.reduce((sum, card) => sum + card.getPoints(), 0);
-    let runCount = 0;
-    let pureRunCount = 0;
-    humanPlayer.melds.forEach(meld => {
-        if (game._validateRun(meld, humanPlayer)) {
-            runCount++;
-            if (game.isPureSequence(meld, humanPlayer)) {
-                pureRunCount++;
-            }
-        }
-    });
-    const canMeldSets = runCount >= 2 && pureRunCount >= 1;
-    humanPlayer.melds.forEach(meld => {
-        const isRun = game._validateRun(meld, humanPlayer);
-        const isSet = game._validateSet(meld, humanPlayer);
-        if (!isRun && !(isSet && canMeldSets)) {
-            totalPoints += meld.reduce((sum, card) => sum + card.getPoints(), 0);
-        }
-    });
+    // Same rule as the real round-end scoring (jokers 0, no pure sequence => all cards count, cap 80)
+    const totalPoints = game.computeHandPoints(humanPlayer);
     ctx.font = '16px Tahoma';
     ctx.fillStyle = 'white';
     ctx.fillText(`Hand Points: ${totalPoints}`, statusX, 170);

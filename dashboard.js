@@ -23,37 +23,43 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
+// Games saved with scoringVersion 2 use "winner collects" scoring (highest total wins).
+// Older games used "lowest total wins"; they still count for games/rounds won and lost.
+const SCORING_VERSION = 2;
+
+function tallyGame(game, isComplete, acc) {
+    const isNew = game.scoringVersion === SCORING_VERSION;
+    acc.gamesPlayed += 1;
+    acc.roundsPlayed += game.round || 0;
+    const wins = Array.isArray(game.wins) ? (game.wins[0] || 0) : 0;
+    acc.roundsWon += wins;
+    acc.roundsLost += Array.isArray(game.losses) ? (game.losses[0] || 0) : Math.max(0, (game.round || 0) - wins);
+    if (isNew && Array.isArray(game.doubleWins)) acc.doubleWins += game.doubleWins[0] || 0;
+
+    if (Array.isArray(game.scores)) {
+        const playerScore = game.scores[0] || 0;
+        if (isNew) {
+            acc.playerPoints += playerScore;
+            acc.otherPoints += game.scores.slice(1).reduce((a, b) => a + b, 0);
+        }
+        if (isComplete) {
+            const best = isNew ? Math.max(...game.scores) : Math.min(...game.scores);
+            if (playerScore === best) acc.gamesWon += 1;
+            else acc.gamesLost += 1;
+        }
+    }
+}
+
 function calculateStats() {
-    let gamesPlayed = 0,
-        roundsPlayed = 0,
-        gamesWon = 0,
-        roundsWon = 0,
-        goldenWins = 0,
-        playerPoints = 0,
-        otherPoints = 0;
+    const acc = {
+        gamesPlayed: 0, roundsPlayed: 0, gamesWon: 0, gamesLost: 0,
+        roundsWon: 0, roundsLost: 0, doubleWins: 0, playerPoints: 0, otherPoints: 0
+    };
 
     const rawHistory = localStorage.getItem('rummyGameHistory');
     if (rawHistory) {
         try {
-            const history = JSON.parse(rawHistory);
-            history.forEach(game => {
-                gamesPlayed += 1;
-                roundsPlayed += game.round || 0;
-                const wins = Array.isArray(game.wins) ? (game.wins[0] || 0) : 0;
-                roundsWon += wins;
-                if (Array.isArray(game.scores)) {
-                    const playerScore = game.scores[0] || 0;
-                    playerPoints += playerScore;
-                    otherPoints += game.scores.slice(1).reduce((a, b) => a + b, 0);
-                    const lowest = Math.min(...game.scores);
-                    if (playerScore === lowest) {
-                        gamesWon += 1;
-                        if (playerScore === 0) {
-                            goldenWins += 1;
-                        }
-                    }
-                }
-            });
+            JSON.parse(rawHistory).forEach(game => tallyGame(game, true, acc));
         } catch (e) {
             console.error('Failed to parse saved game history', e);
         }
@@ -62,24 +68,12 @@ function calculateStats() {
     const rawCurrent = localStorage.getItem('rummyScoreHistory');
     if (rawCurrent) {
         try {
-            const data = JSON.parse(rawCurrent);
-            gamesPlayed += 1; // current game in progress
-            roundsPlayed += data.round || 0;
-            if (Array.isArray(data.wins)) {
-                roundsWon += data.wins[0] || 0;
-            }
-            if (Array.isArray(data.scores)) {
-                playerPoints += data.scores[0] || 0;
-                otherPoints += data.scores.slice(1).reduce((a, b) => a + b, 0);
-            }
+            tallyGame(JSON.parse(rawCurrent), false, acc); // game in progress: not yet won or lost
         } catch (e) {
             console.error('Failed to parse current game stats', e);
         }
     }
-
-    const roundsLost = roundsPlayed - roundsWon;
-    const gamesLost = gamesPlayed - gamesWon;
-    return { gamesPlayed, roundsPlayed, gamesWon, gamesLost, roundsWon, roundsLost, goldenWins, playerPoints, otherPoints };
+    return acc;
 }
 
 function updateScorecards(s) {
@@ -89,7 +83,7 @@ function updateScorecards(s) {
     document.getElementById('rounds-played').textContent = s.roundsPlayed;
     document.getElementById('rounds-won').textContent = s.roundsWon;
     document.getElementById('rounds-lost').textContent = s.roundsLost;
-    document.getElementById('golden-wins').textContent = s.goldenWins;
+    document.getElementById('double-wins').textContent = s.doubleWins;
     document.getElementById('player-points').textContent = s.playerPoints;
     document.getElementById('other-points').textContent = s.otherPoints;
 }

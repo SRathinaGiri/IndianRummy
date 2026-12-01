@@ -93,7 +93,6 @@
             <button id="next-round-btn">Next Round</button>
             <button id="scoreboard-new-game-btn" style="display: none;">New Game</button>
             <button id="scoreboard-home-btn" style="display: none;">Back to Home</button>
-            <button id="close-stats-btn" style="display: none;">Close</button>
         </div>
     </div>
     
@@ -130,7 +129,7 @@
     <script type="module" src="main-v2.js"></script>
     <script>
         if ('serviceWorker' in navigator) {
-            const swVersion = 'v5';
+            const swVersion = 'v6';
             const basePath = window.location.pathname.split('/').slice(0, -1).join('/') + '/';
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register(`${basePath}sw.js?v=${swVersion}`);

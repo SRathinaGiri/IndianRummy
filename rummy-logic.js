@@ -95,7 +95,16 @@ export class RummyGameLogic {
             this.pickup_log[i] = [];
         });
         this.discard_history = [];
-        do { this.wild_joker = this.deck.deal(); } while (this.wild_joker && this.wild_joker.rank === 'JOKER');
+        // Pick the wild joker; printed jokers turned up on the way go back into the deck.
+        const skippedJokers = [];
+        do {
+            this.wild_joker = this.deck.deal();
+            if (this.wild_joker && this.wild_joker.rank === 'JOKER') skippedJokers.push(this.wild_joker);
+        } while (this.wild_joker && this.wild_joker.rank === 'JOKER');
+        if (skippedJokers.length) {
+            this.deck.cards.push(...skippedJokers);
+            this.deck.shuffle();
+        }
         this.stock_pile = this.deck.cards;
         if (this.stock_pile.length > 0) {
             this.discard_pile = [this.stock_pile.pop()];
@@ -104,8 +113,37 @@ export class RummyGameLogic {
             this.discard_pile = [];
         }
         this.turn_state = 'SETUP';
-        this.current_player_index = 0;
+        // Rotate the first player each round (round 1 -> You, round 2 -> Computer 1, ...)
+        this.current_player_index = (this.currentRound - 1) % this.players.length;
         this.penaltyPlayerIndex = null;
+        this.lastRoundResult = null;
+    }
+
+    // --- STOCK / DISCARD ACCESS (single source of truth for drawing) ---
+    // When the stock runs out, every discard except the top card is reshuffled into a new stock.
+    replenishStockIfNeeded() {
+        if (this.stock_pile.length > 0 || this.discard_pile.length <= 1) return false;
+        const top = this.discard_pile.pop();
+        const recycled = this.discard_pile.splice(0, this.discard_pile.length);
+        this.discard_pile.push(top);
+        // stock_pile and deck.cards are the same array, so mutate in place
+        this.stock_pile.push(...recycled);
+        this.deck.shuffle();
+        return true;
+    }
+
+    takeFromStock() {
+        this.replenishStockIfNeeded();
+        return this.deck.deal();
+    }
+
+    takeFromDiscard() {
+        const card = this.discard_pile.pop() || null;
+        if (card) {
+            if (!this.pickup_log[this.current_player_index]) this.pickup_log[this.current_player_index] = [];
+            this.pickup_log[this.current_player_index].push(card);
+        }
+        return card;
     }
 
     // --- REFACTORED HELPER FUNCTIONS (They now accept a player object directly) ---
@@ -470,7 +508,7 @@ export class RummyGameLogic {
         return risk;
     }
 
-    _chooseAiDiscard(discardPool, player, drawnCard) {
+    _chooseAiDiscard(discardPool, player, drawnCard, drawnFromDiscard = false) {
         if (discardPool.length === 0) return null;
 
         const difficulty = this._aiDifficulty();
@@ -480,6 +518,8 @@ export class RummyGameLogic {
 
         for (const potentialDiscard of discardPool) {
             if (this.isJoker(potentialDiscard, player) && discardPool.length > 1) continue;
+            // Same rule as for the human: a card just picked from the discard pile cannot be thrown back.
+            if (drawnFromDiscard && potentialDiscard === drawnCard && discardPool.length > 1) continue;
 
             const tempHand = discardPool.filter(c => c !== potentialDiscard);
             let score = this._evaluateHandPotential(tempHand, player);
@@ -525,38 +565,41 @@ export class RummyGameLogic {
             }
         }
         let drawnCard = null;
+        let source = 'stock';
         if (pickFromDiscard) {
-            drawnCard = this.discard_pile.pop();
+            drawnCard = this.takeFromDiscard();
+            source = 'discard';
         } else {
-            if (this.stock_pile.length === 0) return { drawn: null, discarded: null, declared: false };
-            drawnCard = this.deck.deal();
+            drawnCard = this.takeFromStock();
+            if (!drawnCard) return { drawn: null, discarded: null, declared: false, source: null };
         }
         player.lastDrawnCard = drawnCard;
-        
+
         const entireHand = [...player.hand, ...player.melds.flat()];
         if(drawnCard) entireHand.push(drawnCard);
-        
+
         player.hand = entireHand;
         player.melds = [];
-        this.autoMeld(player);
 
-        if (player.hand.length <= 1) {
-            const validation = this.validateDeclaration(player);
-            if(validation.isValid) {
-                let cardToDiscard;
-                if(player.hand.length === 1) {
-                    cardToDiscard = player.hand[0];
-                } else if(player.melds.length > 0) {
-                    const lastMeld = player.melds[player.melds.length - 1];
-                    if (lastMeld && lastMeld.length > 0) cardToDiscard = lastMeld.pop();
-                }
-                if (cardToDiscard) {
-                    player.hand = [];
-                    player.lastDiscardedCard = cardToDiscard;
-                    return { drawn: drawnCard, discarded: cardToDiscard, declared: true };
-                }
-            }
+        // Try every possible final discard: if the remaining 13 cards form a valid
+        // declaration, declare. This also catches hands where all 14 cards meld
+        // (e.g. a 4-card run whose end card can be thrown).
+        // Cheap pre-check first: only search when the greedy arrangement is close to complete.
+        const quick = new Player('dummy', true);
+        quick.hasSeenJoker = player.hasSeenJoker;
+        quick.hand = [...entireHand];
+        this.autoMeld(quick);
+        const declaration = quick.hand.length <= 3
+            ? this._findWinningDiscard(entireHand, player, source === 'discard' ? drawnCard : null)
+            : null;
+        if (declaration) {
+            player.melds = declaration.melds;
+            player.hand = [];
+            player.lastDiscardedCard = declaration.discard;
+            return { drawn: drawnCard, discarded: declaration.discard, declared: true, source };
         }
+
+        this.autoMeld(player);
 
         let bestCardToDiscard = null;
         let discardPool = player.hand;
@@ -567,11 +610,11 @@ export class RummyGameLogic {
                 discardPool = meldToBreak;
             } else {
                 player.lastDiscardedCard = drawnCard;
-                return { drawn: drawnCard, discarded: drawnCard, declared: false };
+                return { drawn: drawnCard, discarded: drawnCard, declared: false, source };
             }
         }
 
-        bestCardToDiscard = this._chooseAiDiscard(discardPool, player, drawnCard);
+        bestCardToDiscard = this._chooseAiDiscard(discardPool, player, drawnCard, source === 'discard');
 
         if (!bestCardToDiscard) {
              bestCardToDiscard = discardPool.sort((a,b)=>b.getPoints()-a.getPoints())[0];
@@ -588,81 +631,117 @@ export class RummyGameLogic {
         }
         
         player.lastDiscardedCard = bestCardToDiscard;
-        return { drawn: drawnCard, discarded: bestCardToDiscard, declared: false };
+        return { drawn: drawnCard, discarded: bestCardToDiscard, declared: false, source };
+    }
+
+    // Returns { discard, melds } if throwing some card leaves a valid 13-card declaration.
+    _findWinningDiscard(cards, player, forbiddenCard = null) {
+        const tried = new Set();
+        for (const candidate of cards) {
+            if (candidate === forbiddenCard) continue;
+            const key = `${candidate.rank}|${candidate.suit}`;
+            if (tried.has(key)) continue; // identical cards from other decks give the same result
+            tried.add(key);
+            const temp = new Player('dummy', true);
+            temp.hasSeenJoker = player.hasSeenJoker;
+            temp.hand = cards.filter(c => c !== candidate);
+            this.autoMeld(temp);
+            if (temp.hand.length === 0 && this.validateDeclaration(temp).isValid) {
+                return { discard: candidate, melds: temp.melds };
+            }
+        }
+        return null;
     }
 
 // rummy-logic.js - PART 5 of 7
     
     // --- CORE GAME AND SCORING FUNCTIONS ---
+    // --- SCORING (winner collects) ---
+    // Each loser's deadwood value (capped at 80) is added to the WINNER's score.
+    // If the winner declared without using any joker, the collection is doubled.
+    // A wild-joker-rank card used in its natural place (e.g. 4♦ 5♦ 6♦ when 5s are wild)
+    // does not count as joker usage. A wrong declaration costs the declarer 80 points.
+    static WRONG_DECLARATION_PENALTY = 80;
+    static MAX_POINTS_PER_LOSER = 80;
+
     calculateScores(winnerIndex, penaltyPlayerIndex = null) {
+        const n = this.players.length;
+        const result = {
+            winnerIndex,
+            penaltyPlayerIndex,
+            pointsGiven: new Array(n).fill(0),   // what each loser hands over
+            delta: new Array(n).fill(0),         // change applied to each score this round
+            basePoints: 0,
+            multiplier: 1,
+            jokerFree: false
+        };
+
         if (penaltyPlayerIndex !== null) {
-            this.scores[penaltyPlayerIndex] += 80;
-        } else {
+            result.delta[penaltyPlayerIndex] = -RummyGameLogic.WRONG_DECLARATION_PENALTY;
+        } else if (winnerIndex !== null) {
             this.players.forEach((player, index) => {
-                if (index !== winnerIndex) {
-                    this.scores[index] += this.calculatePlayerPoints(player);
-                }
+                if (index === winnerIndex) return;
+                const pts = this.computeHandPoints(player);
+                result.pointsGiven[index] = pts;
+                result.basePoints += pts;
             });
+            result.jokerFree = this.isJokerFreeDeclaration(this.players[winnerIndex]);
+            result.multiplier = result.jokerFree ? 2 : 1;
+            result.delta[winnerIndex] = result.basePoints * result.multiplier;
         }
+
+        result.delta.forEach((d, i) => { this.scores[i] += d; });
+        this.lastRoundResult = result;
+        return result;
     }
-    
-    calculatePlayerPoints(player) {
-        const playerObj = typeof player === 'number' ? this.players[player] : player;
-        if (!playerObj) return 0;
 
-        const playerIndex = this.players.indexOf(playerObj);
-        if (this.penaltyPlayerIndex === playerIndex) return 80;
-        if (this.penaltyPlayerIndex !== null && playerIndex !== -1 && playerIndex !== this.penaltyPlayerIndex) return 0;
-        if (this.turn_state === 'ROUND_OVER' && this.current_player_index === playerIndex && this.penaltyPlayerIndex === null) return 0;
-        
+    // True when every meld is valid with all wild-rank cards treated as ordinary cards
+    // and no printed joker is used.
+    isJokerFreeDeclaration(player) {
+        if (!player || player.melds.length === 0) return false;
+        const natural = new Player('natural', true);
+        natural.hasSeenJoker = false; // wild-rank cards are only their face value
+        return player.melds.every(meld =>
+            meld.length > 0 &&
+            !meld.some(c => c.rank === 'JOKER') &&
+            (this._validateRun(meld, natural) || this._validateSet(meld, natural))
+        );
+    }
+
+    // Deadwood value of a hand as currently arranged (hand cards + invalid melds), capped at 80.
+    // Without a pure sequence every non-joker card counts.
+    computeHandPoints(playerObj) {
         let totalPoints = 0;
+        const cardValue = card => (this.isJoker(card, playerObj) ? 0 : card.getPoints());
 
-        // Count points from cards in hand
-        playerObj.hand.forEach(card => {
-            if (!this.isJoker(card, playerObj)) {
-                totalPoints += card.getPoints();
-            }
-        });
+        playerObj.hand.forEach(card => { totalPoints += cardValue(card); });
 
-        // Evaluate melds as arranged by the player
         let runCount = 0;
         let pureRunCount = 0;
         playerObj.melds.forEach(meld => {
             if (this._validateRun(meld, playerObj)) {
                 runCount++;
-                if (this.isPureSequence(meld, playerObj)) {
-                    pureRunCount++;
-                }
+                if (this.isPureSequence(meld, playerObj)) pureRunCount++;
             }
         });
-
         const canMeldSets = runCount >= 2 && pureRunCount >= 1;
 
-        // If pure sequence is not produced, all cards (except jokers) must be counted
-        if (pureRunCount < 1) {
-            playerObj.melds.forEach(meld => {
-                meld.forEach(card => {
-                    if (!this.isJoker(card, playerObj)) {
-                        totalPoints += card.getPoints();
-                    }
-                });
-            });
-        } else {
-            playerObj.melds.forEach(meld => {
-                const isRun = this._validateRun(meld, playerObj);
-                const isSet = this._validateSet(meld, playerObj);
-                if (!isRun && !(isSet && canMeldSets)) {
-                    meld.forEach(card => {
-                        if (!this.isJoker(card, playerObj)) {
-                            totalPoints += card.getPoints();
-                        }
-                    });
-                }
-            });
-        }
+        playerObj.melds.forEach(meld => {
+            const isRun = this._validateRun(meld, playerObj);
+            const isSet = this._validateSet(meld, playerObj);
+            const counts = pureRunCount < 1 || (!isRun && !(isSet && canMeldSets));
+            if (counts) meld.forEach(card => { totalPoints += cardValue(card); });
+        });
 
-        // Cap at 80 points
-        return Math.min(totalPoints, 80);
+        return Math.min(totalPoints, RummyGameLogic.MAX_POINTS_PER_LOSER);
+    }
+
+    // Score change for a player in the round just finished (used by the showdown screen).
+    calculatePlayerPoints(player) {
+        const index = typeof player === 'number' ? player : this.players.indexOf(player);
+        if (this.lastRoundResult) return this.lastRoundResult.delta[index] || 0;
+        const playerObj = this.players[index];
+        return playerObj ? this.computeHandPoints(playerObj) : 0;
     }
 
 // rummy-logic.js - PART 6 of 7
@@ -727,19 +806,17 @@ export class RummyGameLogic {
 
     playerDrawFromStock() {
         const player = this.players[this.current_player_index];
-        const card = this.deck.deal();
+        const card = this.takeFromStock();
         if(card) player.addCards([card]);
         this.turn_state = 'ACTION';
+        return card;
     }
     playerDrawFromDiscard() {
         const player = this.players[this.current_player_index];
-        const card = this.discard_pile.pop();
-        if(card) {
-            player.addCards([card]);
-            if (!this.pickup_log[this.current_player_index]) this.pickup_log[this.current_player_index] = [];
-            this.pickup_log[this.current_player_index].push(card);
-        }
+        const card = this.takeFromDiscard();
+        if(card) player.addCards([card]);
         this.turn_state = 'ACTION';
+        return card;
     }
 
 // rummy-logic.js - PART 7 of 7

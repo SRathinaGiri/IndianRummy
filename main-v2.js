@@ -3,6 +3,9 @@ import * as Drawing from './drawing-v2.js';
 import * as UI from './ui.js';
 import { RummyGameLogic, Player } from './rummy-logic.js';
 
+// 2 = winner collects the other players' points (highest total wins the game)
+const SCORING_VERSION = 2;
+
 document.addEventListener('DOMContentLoaded', () => {
     const App = {
         // --- Game State & Core Properties ---
@@ -19,7 +22,9 @@ document.addEventListener('DOMContentLoaded', () => {
         jokerFlipState: { animating: false, phase: 1, currentWidth: 0 },
         fastMode: false,
         pendingAiDeclaration: null,
-        winLosses: [],
+        winLosses: [],      // rounds won per player
+        roundLosses: [],    // rounds lost per player (someone else won, or own wrong declaration)
+        doubleWins: [],     // joker-free (2x) round wins per player
         lastSettings: null,
         autoStartRequested: false,
         pendingAutoStartSettings: null,
@@ -175,11 +180,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // --- Score Persistence ---
         loadScoreHistory() {
-            this.winLosses = new Array(this.game.players.length).fill(0);
+            const n = this.game.players.length;
+            this.winLosses = new Array(n).fill(0);
+            this.roundLosses = new Array(n).fill(0);
+            this.doubleWins = new Array(n).fill(0);
             const raw = localStorage.getItem('rummyScoreHistory');
             if (!raw) return false;
             try {
                 const data = JSON.parse(raw);
+                if (data.scoringVersion !== SCORING_VERSION) {
+                    // A game saved under the old (lowest-score-wins) rules cannot be resumed
+                    // under the new rules: archive it for the statistics and start fresh.
+                    this.archiveScoreHistory();
+                    localStorage.removeItem('rummyScoreHistory');
+                    return false;
+                }
+                if (Array.isArray(data.losses) && data.losses.length === n) {
+                    this.roundLosses = data.losses;
+                }
+                if (Array.isArray(data.doubleWins) && data.doubleWins.length === n) {
+                    this.doubleWins = data.doubleWins;
+                }
                 if (Array.isArray(data.scores) && data.scores.length === this.game.players.length) {
                     this.game.scores = data.scores;
                 }
@@ -203,9 +224,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         saveScoreHistory() {
             const data = {
+                scoringVersion: SCORING_VERSION,
                 round: this.game.currentRound,
                 scores: this.game.scores,
                 wins: this.winLosses,
+                losses: this.roundLosses,
+                doubleWins: this.doubleWins,
                 players: this.game.players.map(p => p.name)
             };
             localStorage.setItem('rummyScoreHistory', JSON.stringify(data));
@@ -274,6 +298,8 @@ document.addEventListener('DOMContentLoaded', () => {
             this.game = new RummyGameLogic(playerNames, settings);
             this.humanPlayer = this.game.players[0];
             this.winLosses = new Array(this.game.players.length).fill(0);
+            this.roundLosses = new Array(this.game.players.length).fill(0);
+            this.doubleWins = new Array(this.game.players.length).fill(0);
 
             const hasHistory = this.loadScoreHistory();
 
@@ -326,7 +352,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.humanPlayer.sortHand();
                 this.isAnimating = false;
                 this.game.turn_state = 'DRAW';
-                this.setMessage('Your turn to draw.', 3000);
+                this.announceFirstTurn();
                 this.checkAiTurn();
                 return;
             }
@@ -368,8 +394,28 @@ document.addEventListener('DOMContentLoaded', () => {
             this.humanPlayer.sortHand();
             this.isAnimating = false;
             this.game.turn_state = 'DRAW';
-            this.setMessage('Your turn to draw.', 3000);
+            this.announceFirstTurn();
             this.checkAiTurn();
+        },
+
+        announceFirstTurn() {
+            const first = this.game.players[this.game.current_player_index];
+            if (!first.isAi) this.setMessage('Your turn to draw.', 3000);
+            else this.setMessage(`${first.name} plays first this round.`, 1500);
+        },
+
+        // Where the human's hand currently starts on the canvas (melds are laid out first).
+        getHandLayout(extraHandCards = 0) {
+            const player = this.humanPlayer;
+            let meldsTotalWidth = 0;
+            player.melds.forEach(meld => {
+                meldsTotalWidth += (meld.length * C.CARD_OVERLAP + C.CARD_WIDTH - C.CARD_OVERLAP) + C.MELD_SPACING;
+            });
+            const handCount = player.hand.length + extraHandCards;
+            const handTotalWidth = handCount * C.CARD_OVERLAP + (C.CARD_WIDTH - C.CARD_OVERLAP);
+            let playAreaStartX = (C.SCREEN_WIDTH - (meldsTotalWidth + handTotalWidth)) / 2;
+            if (playAreaStartX < 0) playAreaStartX = C.CARD_MARGIN;
+            return { playAreaStartX, handStartX: playAreaStartX + meldsTotalWidth, handY: 200 };
         },
 
         async checkAiTurn() {
@@ -414,7 +460,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         x: 480 + (aiPlayerIndex * (C.CARD_WIDTH * 0.7 + 50)),
                         y: 40
                     };
-                    const drawStartPos = turnResult.drawn === this.game.discard_pile[this.game.discard_pile.length] ? discardPilePos : stockPilePos;
+                    const drawStartPos = turnResult.source === 'discard' ? discardPilePos : stockPilePos;
 
                     this.animateCard(turnResult.drawn, drawStartPos, aiHandArea, async () => {
                          await this.sleep(1000);
@@ -532,7 +578,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const handStartX = playAreaStartX + meldsTotalWidth;
             
             const startPos = {x: handStartX + selectedCardIndex * C.CARD_OVERLAP, y: handAndMeldY - 20 };
-            const endPos = { x: C.SCREEN_WIDTH / 2 + 15, y: 40 };
+            const endPos = { x: 350, y: 40 }; // discard pile position
 
             player.hand.splice(selectedCardIndex, 1);
             player.selectedIndices = [];
@@ -608,9 +654,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!card) return;
             this.playSound('draw');
             
-            const handY = C.SCREEN_HEIGHT - C.CARD_HEIGHT - C.CARD_MARGIN;
-            const handTotalWidth = (this.humanPlayer.hand.length + 1) * C.CARD_OVERLAP + (C.CARD_WIDTH - C.CARD_OVERLAP);
-            const handStartX = (C.SCREEN_WIDTH - handTotalWidth) / 2;
+            const { handStartX, handY } = this.getHandLayout(1);
             const endPos = { x: handStartX + this.humanPlayer.hand.length * C.CARD_OVERLAP, y: handY };
 
             this.animateCard(card, startPos, endPos, () => {
@@ -637,9 +681,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 const discardPileRect = { x: 350, y: 40, width: C.CARD_WIDTH, height: C.CARD_HEIGHT };
 
                 if (mouse.x >= stockPileRect.x && mouse.x <= stockPileRect.x + stockPileRect.width && mouse.y >= stockPileRect.y && mouse.y <= stockPileRect.y + stockPileRect.height) {
-                    this.drawCardAndAnimate(this.game.deck.deal(), stockPileRect, true);
+                    const reshuffled = this.game.stock_pile.length === 0;
+                    const card = this.game.takeFromStock();
+                    if (!card) {
+                        this.setMessage('No cards left in stock. Pick from the discard pile.', 3000);
+                        return;
+                    }
+                    if (reshuffled) this.playSound('shuffle');
+                    this.drawCardAndAnimate(card, stockPileRect, true);
                 } else if (mouse.x >= discardPileRect.x && mouse.x <= discardPileRect.x + discardPileRect.width && mouse.y >= discardPileRect.y && mouse.y <= discardPileRect.y + discardPileRect.height) {
-                    const card = this.game.discard_pile.pop();
+                    const card = this.game.takeFromDiscard();
+                    if (!card) return;
                     this.pickedFromDiscardThisTurn = card;
                     this.drawCardAndAnimate(card, discardPileRect, false);
                 }
@@ -762,22 +814,35 @@ document.addEventListener('DOMContentLoaded', () => {
             const { winnerName, penaltyPlayer } = this.declarationResult;
             const showdownTitle = document.getElementById('showdown-title');
             const showdownContent = document.getElementById('showdown-content');
+            const result = this.game.lastRoundResult;
             if (this.declarationResult.isValid) {
                 this.playSound('win');
                 showdownTitle.textContent = winnerName === 'You' ? 'You Win the Round!' : `${winnerName} Wins the Round!`;
+                if (result && result.jokerFree) showdownTitle.textContent += ' 🌟 Joker-free win: points doubled!';
             } else {
                 this.playSound('error');
                 showdownTitle.textContent = `${penaltyPlayer.name} Made a Wrong Declaration!`;
             }
             showdownContent.innerHTML = '';
             this.game.players.forEach((player, index) => {
-                const points = this.game.calculatePlayerPoints(index);
+                let pointsLine;
+                if (result && result.penaltyPlayerIndex === index) {
+                    pointsLine = `Wrong declaration penalty: ${result.delta[index]}`;
+                } else if (result && result.winnerIndex === index) {
+                    pointsLine = result.multiplier > 1
+                        ? `Points Collected: ${result.basePoints} × ${result.multiplier} = +${result.delta[index]}`
+                        : `Points Collected: +${result.delta[index]}`;
+                } else if (result && result.winnerIndex !== null) {
+                    pointsLine = `Points Given to Winner: ${result.pointsGiven[index]}`;
+                } else {
+                    pointsLine = 'Points: 0';
+                }
                 const playerArea = document.createElement('div');
                 playerArea.className = 'showdown-player-area';
                 const createTextForCards = (cards) => cards.map(card => `<span class="${(card.suit === 'Hearts' || card.suit === 'Diamonds') ? 'card-text-red' : 'card-text-black'}">${card.toString()}</span>`).join(' ');
                 const meldsHtml = player.melds.map(meld => `<span>[${createTextForCards(meld)}]</span>`).join(' ');
                 const handHtml = createTextForCards(player.hand);
-                playerArea.innerHTML = `<h4>${player.name}</h4><p>Points Added: ${points}</p><p>Melds:</p><div class="showdown-card-list">${meldsHtml || 'None'}</div><p>Hand (Deadwood):</p><div class="showdown-card-list">${handHtml || 'None'}</div>`;
+                playerArea.innerHTML = `<h4>${player.name}</h4><p>${pointsLine}</p><p>Melds:</p><div class="showdown-card-list">${meldsHtml || 'None'}</div><p>Hand (Deadwood):</p><div class="showdown-card-list">${handHtml || 'None'}</div>`;
                 showdownContent.appendChild(playerArea);
             });
         },
@@ -848,7 +913,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const roundWinnerText = document.getElementById('round-winner-text');
             const gameWinnerText = document.getElementById('game-winner-text');
             const nextRoundBtn = document.getElementById('next-round-btn');
-            const closeStatsBtn = document.getElementById('close-stats-btn');
             const newGameBtn = this.Elements.scoreboardNewGameBtn;
             const homeBtn = this.Elements.scoreboardHomeBtn;
             const scoreboardScreen = this.Elements.scoreboardScreen;
@@ -856,7 +920,6 @@ document.addEventListener('DOMContentLoaded', () => {
             gameWinnerText.textContent = '';
 
             nextRoundBtn.style.display = 'inline-block';
-            closeStatsBtn.style.display = 'none';
             if (newGameBtn) newGameBtn.style.display = 'none';
             if (homeBtn) homeBtn.style.display = 'none';
 
@@ -868,6 +931,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!initial && this.declarationResult) {
                 if (this.declarationResult.penaltyPlayer) {
                     const message = `${this.declarationResult.penaltyPlayer.name} made a wrong declaration!`;
+                    const penaltyIndex = this.game.players.indexOf(this.declarationResult.penaltyPlayer);
+                    if (penaltyIndex >= 0) this.roundLosses[penaltyIndex] = (this.roundLosses[penaltyIndex] || 0) + 1;
                     roundWinnerText.textContent = isGameComplete ? `🎉 Game Complete! ${message}` : message;
                 } else {
                     const message = `${this.declarationResult.winnerName} won Round ${this.game.currentRound}!`;
@@ -877,6 +942,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     const winnerIndex = this.game.players.findIndex(p => p.name === this.declarationResult.winnerName);
                     if (winnerIndex >= 0) {
                         this.winLosses[winnerIndex] = (this.winLosses[winnerIndex] || 0) + 1;
+                        if (this.game.lastRoundResult && this.game.lastRoundResult.jokerFree) {
+                            this.doubleWins[winnerIndex] = (this.doubleWins[winnerIndex] || 0) + 1;
+                        }
+                        this.game.players.forEach((p, i) => {
+                            if (i !== winnerIndex) this.roundLosses[i] = (this.roundLosses[i] || 0) + 1;
+                        });
                     }
                 }
                 this.saveScoreHistory();
@@ -886,138 +957,30 @@ document.addEventListener('DOMContentLoaded', () => {
                 roundWinnerText.textContent = `Current standings after Round ${this.game.currentRound}`;
             }
 
-            scoreTable.innerHTML = '<thead><tr><th>Player</th><th>Score</th><th>Wins</th><th>Losses</th></tr></thead>';
+            scoreTable.innerHTML = '<thead><tr><th>Player</th><th>Score</th><th>Wins</th><th>2× Wins</th><th>Losses</th></tr></thead>';
             const tbody = document.createElement('tbody');
             this.game.players.forEach((player, index) => {
                 const row = tbody.insertRow();
                 row.insertCell().textContent = player.name;
                 row.insertCell().textContent = this.game.scores[index];
-                row.insertCell().textContent = this.winLosses[index];
-                row.insertCell().textContent = this.game.currentRound - this.winLosses[index];
+                row.insertCell().textContent = this.winLosses[index] || 0;
+                row.insertCell().textContent = this.doubleWins[index] || 0;
+                row.insertCell().textContent = this.roundLosses[index] || 0;
             });
             scoreTable.appendChild(tbody);
             if (isGameComplete) {
-                const lowest = Math.min(...this.game.scores);
-                const winnerIndex = this.game.scores.indexOf(lowest);
+                const highest = Math.max(...this.game.scores);
+                const winnerIndex = this.game.scores.indexOf(highest);
                 const winnerName = this.game.players[winnerIndex].name;
                 gameWinnerText.textContent =
                     winnerIndex === 0
-                        ? `🏆 Congratulations! You win the game with ${lowest} points!`
-                        : `🏆 ${winnerName} wins the game with ${lowest} points!`;
+                        ? `🏆 Congratulations! You win the game with ${highest} points!`
+                        : `🏆 ${winnerName} wins the game with ${highest} points!`;
                 nextRoundBtn.style.display = 'none';
                 if (newGameBtn) newGameBtn.style.display = 'inline-block';
                 if (homeBtn) homeBtn.style.display = 'inline-block';
             } else {
                 nextRoundBtn.textContent = 'Next Round';
-            }
-        },
-
-
-        displaySavedStats(initial = false) {
-            const rawCurrent = localStorage.getItem('rummyScoreHistory');
-            const rawHistory = localStorage.getItem('rummyGameHistory');
-            if (!rawCurrent && !rawHistory) {
-                if (!initial) {
-                    alert('No saved statistics found.');
-                }
-                return;
-            }
-
-            const scoreTable = document.getElementById('score-table');
-            const roundWinnerText = document.getElementById('round-winner-text');
-            const gameWinnerText = document.getElementById('game-winner-text');
-            const nextRoundBtn = document.getElementById('next-round-btn');
-            const closeStatsBtn = document.getElementById('close-stats-btn');
-
-            this.Elements.settingsScreen.style.display = 'none';
-            this.Elements.showdownScreen.style.display = 'none';
-            this.Elements.gameContainer.style.display = 'none';
-            this.Elements.scoreboardScreen.style.display = 'block';
-            nextRoundBtn.style.display = 'none';
-            if (this.Elements.scoreboardNewGameBtn) this.Elements.scoreboardNewGameBtn.style.display = 'none';
-            if (this.Elements.scoreboardHomeBtn) this.Elements.scoreboardHomeBtn.style.display = 'none';
-            closeStatsBtn.style.display = 'inline-block';
-            gameWinnerText.textContent = '';
-            if (this.Elements.scoreboardScreen) {
-                this.Elements.scoreboardScreen.classList.remove('game-complete');
-            }
-
-            // --- Aggregate statistics for the human player only ---
-            let gamesPlayed = 0;
-            let roundsPlayed = 0;
-            let gamesWon = 0;
-            let roundsWon = 0;
-            let goldenWins = 0;
-
-            if (rawHistory) {
-                try {
-                    const history = JSON.parse(rawHistory);
-                    history.forEach(game => {
-                        gamesPlayed += 1;
-                        roundsPlayed += game.round || 0;
-                        const wins = Array.isArray(game.wins) ? (game.wins[0] || 0) : 0;
-                        roundsWon += wins;
-                        if (Array.isArray(game.scores)) {
-                            const lowest = Math.min(...game.scores);
-                            if (game.scores[0] === lowest) {
-                                gamesWon += 1;
-                                if (game.scores[0] === 0) {
-                                    goldenWins += 1;
-                                }
-                            }
-                        }
-                    });
-                } catch (e) {
-                    console.error('Failed to parse saved game history', e);
-                }
-            }
-
-            if (rawCurrent) {
-                try {
-                    const data = JSON.parse(rawCurrent);
-                    gamesPlayed += 1; // current game in progress
-                    roundsPlayed += data.round || 0;
-                    if (Array.isArray(data.wins)) {
-                        roundsWon += data.wins[0] || 0;
-                    }
-                } catch (e) {
-                    console.error('Failed to parse current game stats', e);
-                }
-            }
-
-            const roundsLost = roundsPlayed - roundsWon;
-            const gamesLost = gamesPlayed - gamesWon;
-
-            roundWinnerText.textContent = 'Statistics Summary';
-            scoreTable.innerHTML = '<thead><tr><th>Statistic</th><th>Value</th></tr></thead>';
-            const tbody = document.createElement('tbody');
-            const stats = [
-                ['🎮 Games Played', gamesPlayed],
-                ['🏆 Games Won', gamesWon],
-                ['📉 Games Lost', gamesLost],
-                ['🔄 Rounds Played', roundsPlayed],
-                ['✅ Rounds Won', roundsWon],
-                ['❌ Rounds Lost', roundsLost],
-                ['🥇 Golden Wins', goldenWins]
-            ];
-            stats.forEach(([label, value]) => {
-                const row = tbody.insertRow();
-                row.insertCell().textContent = label;
-                row.insertCell().textContent = value;
-            });
-            scoreTable.appendChild(tbody);
-        },
-
-        handleCloseStats() {
-            this.Elements.scoreboardScreen.style.display = 'none';
-            this.Elements.closeStatsBtn.style.display = 'none';
-            this.Elements.nextRoundBtn.style.display = 'block';
-            if (this.Elements.scoreboardNewGameBtn) this.Elements.scoreboardNewGameBtn.style.display = 'none';
-            if (this.Elements.scoreboardHomeBtn) this.Elements.scoreboardHomeBtn.style.display = 'none';
-            this.Elements.settingsScreen.style.display = 'block';
-            this.applySettingsToDom(this.lastSettings || this.getSettingsFromDom());
-            if (this.Elements.scoreboardScreen) {
-                this.Elements.scoreboardScreen.classList.remove('game-complete');
             }
         },
 
