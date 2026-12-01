@@ -1,0 +1,11 @@
+{
+  "appId": "com.srathinagiri.rummy",
+  "appName": "Indian Rummy",
+  "webDir": "www",
+  "backgroundColor": "#005000",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

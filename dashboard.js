@@ -1,96 +1,105 @@
-// dashboard.js - renders statistics dashboard with simple pie charts
+// dashboard.js - Gold-coin statistics (reads the ledger kept by coins.js)
+import { loadLedger, getRecord, titleFor, nextTitle, formatCoins, TITLES } from './coins.js';
 
 document.addEventListener('DOMContentLoaded', () => {
-    const stats = calculateStats();
-    updateScorecards(stats);
-    drawCharts(stats);
+    const ledger = loadLedger();
+    const you = getRecord(ledger, 'You');
 
-    const homeBtn = document.getElementById('dashboard-home-btn');
-    const newGameBtn = document.getElementById('dashboard-new-game-btn');
+    renderTitle(you);
+    renderCards(you);
+    renderLeaderboard(ledger);
+    drawPieChart('dealChart', 'dealChart-legend', ['Won', 'Joker-free won', 'Not won'],
+        [you.wins - you.jokerFreeWins, you.jokerFreeWins, Math.max(0, you.deals - you.wins)],
+        ['#4CAF50', '#FFD700', '#F44336']);
+    drawRecent(ledger);
+    renderLadder(you.coins);
 
-    if (homeBtn) {
-        homeBtn.addEventListener('click', () => {
-            localStorage.removeItem('rummyAutoStart');
-            window.location.href = 'index.html';
-        });
-    }
-
-    if (newGameBtn) {
-        newGameBtn.addEventListener('click', () => {
-            localStorage.setItem('rummyAutoStart', 'true');
-            window.location.href = 'index.html';
-        });
-    }
+    document.getElementById('dashboard-home-btn').addEventListener('click', () => {
+        try { localStorage.removeItem('rummyAutoStart'); } catch (e) {}
+        window.location.href = 'index.html';
+    });
+    document.getElementById('dashboard-new-game-btn').addEventListener('click', () => {
+        try { localStorage.setItem('rummyAutoStart', 'true'); } catch (e) {}
+        window.location.href = 'index.html';
+    });
 });
 
-// Games saved with scoringVersion 2 use "winner collects" scoring (highest total wins).
-// Older games used "lowest total wins"; they still count for games/rounds won and lost.
-const SCORING_VERSION = 2;
-
-function tallyGame(game, isComplete, acc) {
-    const isNew = game.scoringVersion === SCORING_VERSION;
-    acc.gamesPlayed += 1;
-    acc.roundsPlayed += game.round || 0;
-    const wins = Array.isArray(game.wins) ? (game.wins[0] || 0) : 0;
-    acc.roundsWon += wins;
-    acc.roundsLost += Array.isArray(game.losses) ? (game.losses[0] || 0) : Math.max(0, (game.round || 0) - wins);
-    if (isNew && Array.isArray(game.doubleWins)) acc.doubleWins += game.doubleWins[0] || 0;
-
-    if (Array.isArray(game.scores)) {
-        const playerScore = game.scores[0] || 0;
-        if (isNew) {
-            acc.playerPoints += playerScore;
-            acc.otherPoints += game.scores.slice(1).reduce((a, b) => a + b, 0);
-        }
-        if (isComplete) {
-            const best = isNew ? Math.max(...game.scores) : Math.min(...game.scores);
-            if (playerScore === best) acc.gamesWon += 1;
-            else acc.gamesLost += 1;
-        }
+function renderTitle(rec) {
+    const t = titleFor(rec.coins);
+    const next = nextTitle(rec.coins);
+    const el = document.getElementById('title-banner');
+    if (!next) {
+        el.innerHTML = `${t.icon} <b>${t.name}</b> - the highest title!`;
+        return;
     }
+    const pct = Math.min(100, Math.round(((rec.coins - t.min) / (next.min - t.min)) * 100));
+    el.innerHTML = `${t.icon} <b>${t.name}</b>
+        <div class="progress"><div style="width:${pct}%"></div></div>
+        <small>${formatCoins(next.min - rec.coins)} coins to ${next.icon} ${next.name}</small>`;
 }
 
-function calculateStats() {
-    const acc = {
-        gamesPlayed: 0, roundsPlayed: 0, gamesWon: 0, gamesLost: 0,
-        roundsWon: 0, roundsLost: 0, doubleWins: 0, playerPoints: 0, otherPoints: 0
-    };
-
-    const rawHistory = localStorage.getItem('rummyGameHistory');
-    if (rawHistory) {
-        try {
-            JSON.parse(rawHistory).forEach(game => tallyGame(game, true, acc));
-        } catch (e) {
-            console.error('Failed to parse saved game history', e);
-        }
-    }
-
-    const rawCurrent = localStorage.getItem('rummyScoreHistory');
-    if (rawCurrent) {
-        try {
-            tallyGame(JSON.parse(rawCurrent), false, acc); // game in progress: not yet won or lost
-        } catch (e) {
-            console.error('Failed to parse current game stats', e);
-        }
-    }
-    return acc;
+function renderCards(rec) {
+    const set = (id, v) => { document.getElementById(id).textContent = v; };
+    const winPct = rec.deals ? Math.round((rec.wins / rec.deals) * 100) : 0;
+    set('coins', formatCoins(rec.coins));
+    set('deals', formatCoins(rec.deals));
+    set('wins', `${formatCoins(rec.wins)} (${winPct}%)`);
+    set('joker-free-wins', formatCoins(rec.jokerFreeWins));
+    set('best-streak', rec.currentStreak > 1 ? `${rec.bestStreak} (now ${rec.currentStreak}🔥)` : rec.bestStreak);
+    set('biggest-win', formatCoins(rec.biggestWin));
+    set('last-deal', rec.lastDeal ? `+${formatCoins(rec.lastDeal)}` : '0');
+    set('bonus-coins', formatCoins(rec.bonusCoins));
 }
 
-function updateScorecards(s) {
-    document.getElementById('games-played').textContent = s.gamesPlayed;
-    document.getElementById('games-won').textContent = s.gamesWon;
-    document.getElementById('games-lost').textContent = s.gamesLost;
-    document.getElementById('rounds-played').textContent = s.roundsPlayed;
-    document.getElementById('rounds-won').textContent = s.roundsWon;
-    document.getElementById('rounds-lost').textContent = s.roundsLost;
-    document.getElementById('double-wins').textContent = s.doubleWins;
-    document.getElementById('player-points').textContent = s.playerPoints;
-    document.getElementById('other-points').textContent = s.otherPoints;
+function renderLeaderboard(ledger) {
+    const table = document.getElementById('leaderboard');
+    const rows = Object.keys(ledger.players).map(name => ({ name, rec: getRecord(ledger, name) }))
+        .sort((a, b) => b.rec.coins - a.rec.coins);
+    table.innerHTML = '<thead><tr><th>#</th><th>Player</th><th>Title</th><th>🪙 Coins</th><th>Wins</th><th>Joker-free</th><th>Best Streak</th><th>Biggest Win</th></tr></thead>';
+    const tbody = document.createElement('tbody');
+    if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="8">No deals played yet. Play a deal to start collecting coins!</td></tr>';
+    }
+    rows.forEach(({ name, rec }, i) => {
+        const t = titleFor(rec.coins);
+        const tr = tbody.insertRow();
+        if (name === 'You') tr.className = 'you-row';
+        [i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1, name, `${t.icon} ${t.name}`, formatCoins(rec.coins),
+            `${rec.wins} / ${rec.deals}`, rec.jokerFreeWins, rec.bestStreak, formatCoins(rec.biggestWin)]
+            .forEach(v => { tr.insertCell().textContent = v; });
+    });
+    table.appendChild(tbody);
 }
 
-function drawCharts(stats) {
-    drawPieChart('gameChart', 'gameChart-legend', ['Won', 'Lost'], [stats.gamesWon, stats.gamesLost], ['#4CAF50', '#F44336']);
-    drawPieChart('roundChart', 'roundChart-legend', ['Won', 'Lost'], [stats.roundsWon, stats.roundsLost], ['#2196F3', '#FFC107']);
+function renderLadder(coins) {
+    const el = document.getElementById('title-ladder');
+    el.innerHTML = TITLES.map(t =>
+        `<div class="title-step ${coins >= t.min ? 'reached' : ''}">${t.icon} ${t.name}<br><small>🪙 ${formatCoins(t.min)}</small></div>`).join('');
+}
+
+function drawRecent(ledger) {
+    const canvas = document.getElementById('recentChart');
+    const ctx = canvas.getContext('2d');
+    const deals = ledger.recent.filter(d => d.players.includes('You')).slice(-20);
+    const values = deals.map(d => d.coins[d.players.indexOf('You')] || 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = '13px sans-serif';
+    ctx.textAlign = 'center';
+    if (!values.length) { ctx.fillText('No deals yet', canvas.width / 2, canvas.height / 2); return; }
+    const max = Math.max(...values, 1);
+    const pad = 24;
+    const slot = (canvas.width - pad * 2) / 20;
+    values.forEach((v, i) => {
+        const h = (v / max) * (canvas.height - pad * 2);
+        const x = pad + i * slot + slot * 0.15;
+        const y = canvas.height - pad - h;
+        ctx.fillStyle = deals[i].jokerFree && deals[i].winner === 'You' ? '#FFD700' : v > 0 ? '#4CAF50' : 'rgba(255,255,255,0.25)';
+        ctx.fillRect(x, v > 0 ? y : canvas.height - pad - 2, slot * 0.7, v > 0 ? h : 2);
+        if (v > 0) { ctx.fillStyle = '#fff'; ctx.fillText(String(v), x + slot * 0.35, y - 4); }
+    });
+    ctx.strokeStyle = '#fff';
+    ctx.beginPath(); ctx.moveTo(pad, canvas.height - pad); ctx.lineTo(canvas.width - pad, canvas.height - pad); ctx.stroke();
 }
 
 function drawPieChart(canvasId, legendId, labels, values, colors) {
@@ -99,29 +108,28 @@ function drawPieChart(canvasId, legendId, labels, values, colors) {
     const total = values.reduce((a, b) => a + b, 0);
     let startAngle = -Math.PI / 2;
     const radius = Math.min(canvas.width, canvas.height) / 2 - 10;
-
+    if (!total) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+        ctx.beginPath(); ctx.arc(canvas.width / 2, canvas.height / 2, radius, 0, Math.PI * 2); ctx.stroke();
+    }
     for (let i = 0; i < values.length; i++) {
         const sliceAngle = total ? (2 * Math.PI * values[i]) / total : 0;
+        if (!sliceAngle) continue;
         ctx.beginPath();
         ctx.moveTo(canvas.width / 2, canvas.height / 2);
         ctx.arc(canvas.width / 2, canvas.height / 2, radius, startAngle, startAngle + sliceAngle);
         ctx.closePath();
         ctx.fillStyle = colors[i];
         ctx.fill();
-
         const midAngle = startAngle + sliceAngle / 2;
-        const labelX = canvas.width / 2 + Math.cos(midAngle) * (radius * 0.6);
-        const labelY = canvas.height / 2 + Math.sin(midAngle) * (radius * 0.6);
-        const percent = total ? Math.round((values[i] / total) * 100) : 0;
         ctx.fillStyle = '#000';
         ctx.font = 'bold 14px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(percent + '%', labelX, labelY);
-
+        ctx.fillText(Math.round((values[i] / total) * 100) + '%',
+            canvas.width / 2 + Math.cos(midAngle) * radius * 0.6, canvas.height / 2 + Math.sin(midAngle) * radius * 0.6);
         startAngle += sliceAngle;
     }
-
     const legend = document.getElementById(legendId);
     legend.innerHTML = '';
     labels.forEach((label, i) => {

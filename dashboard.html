@@ -14,34 +14,51 @@ body { text-align:center; background-color:#005000; color:#fff; font-family:sans
 .chart { text-align:center; }
 .legend div { display:flex; align-items:center; justify-content:center; font-size:14px; }
 .legend span { display:inline-block; width:12px; height:12px; margin-right:6px; }
+.card p { font-size:24px; font-weight:bold; color:#FFD700; margin:6px 0; }
+.title-banner { font-size:22px; margin-top:6px; }
+.progress { width:min(420px,90vw); height:14px; margin:8px auto; border:1px solid #FFD700; border-radius:8px; overflow:hidden; }
+.progress div { height:100%; background:linear-gradient(90deg,#C8961E,#FFD700); }
+.leaderboard { margin:10px auto; border-collapse:collapse; }
+.leaderboard th, .leaderboard td { border:1px solid #fff; padding:6px 10px; white-space:nowrap; }
+.leaderboard th { color:#FFD700; }
+.leaderboard tr.you-row td { background:rgba(255,215,0,0.15); font-weight:bold; }
+.title-ladder { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
+.title-step { border:1px solid rgba(255,255,255,0.4); border-radius:8px; padding:6px 10px; opacity:0.5; }
+.title-step.reached { opacity:1; border-color:#FFD700; background:rgba(255,215,0,0.15); }
 </style>
 </head>
 <body>
-<h1>Statistics Dashboard</h1>
+<h1>🪙 Gold Coin Statistics</h1>
+<div id="title-banner" class="title-banner"></div>
 <div id="scorecards" class="scorecards">
-    <div class="card"><h3>🎮 Games Played</h3><p id="games-played">0</p></div>
-    <div class="card"><h3>🏆 Games Won</h3><p id="games-won">0</p></div>
-    <div class="card"><h3>📉 Games Lost</h3><p id="games-lost">0</p></div>
-    <div class="card"><h3>🔄 Rounds Played</h3><p id="rounds-played">0</p></div>
-    <div class="card"><h3>✅ Rounds Won</h3><p id="rounds-won">0</p></div>
-    <div class="card"><h3>❌ Rounds Lost</h3><p id="rounds-lost">0</p></div>
-    <div class="card"><h3>🌟 Joker-free (2×) Wins</h3><p id="double-wins">0</p></div>
-    <div class="card"><h3>🧮 Points Collected</h3><p>You: <span id="player-points">0</span><br>Others: <span id="other-points">0</span></p></div>
+    <div class="card"><h3>🪙 Gold Coins</h3><p id="coins">0</p></div>
+    <div class="card"><h3>🎴 Deals Played</h3><p id="deals">0</p></div>
+    <div class="card"><h3>🏆 Wins</h3><p id="wins">0</p></div>
+    <div class="card"><h3>🌟 Joker-free Wins</h3><p id="joker-free-wins">0</p></div>
+    <div class="card"><h3>🔥 Best Streak</h3><p id="best-streak">0</p></div>
+    <div class="card"><h3>💰 Biggest Deal Win</h3><p id="biggest-win">0</p></div>
+    <div class="card"><h3>🕒 Last Deal</h3><p id="last-deal">0</p></div>
+    <div class="card"><h3>🎁 Bonus Coins</h3><p id="bonus-coins">0</p><small>from others' wrong declarations</small></div>
 </div>
+<h2>Leaderboard</h2>
+<div class="table-scroll"><table id="leaderboard" class="leaderboard"></table></div>
 <div class="charts">
     <div class="chart">
-        <canvas id="gameChart" width="200" height="200"></canvas>
-        <div id="gameChart-legend" class="legend"></div>
+        <h3>Your Deals</h3>
+        <canvas id="dealChart" width="200" height="200"></canvas>
+        <div id="dealChart-legend" class="legend"></div>
     </div>
     <div class="chart">
-        <canvas id="roundChart" width="200" height="200"></canvas>
-        <div id="roundChart-legend" class="legend"></div>
+        <h3>Coins You Collected (last 20 deals)</h3>
+        <canvas id="recentChart" width="420" height="200"></canvas>
     </div>
 </div>
+<h2>Titles</h2>
+<div id="title-ladder" class="title-ladder"></div>
 <div class="dashboard-actions">
     <button id="dashboard-home-btn">Back to Home</button>
-    <button id="dashboard-new-game-btn">New Game</button>
+    <button id="dashboard-new-game-btn">Play Now</button>
 </div>
-<script src="dashboard.js"></script>
+<script type="module" src="dashboard.js"></script>
 </body>
 </html>

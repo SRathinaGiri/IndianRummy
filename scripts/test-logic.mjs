@@ -1,0 +1,60 @@
+// Rules and coin tests run before every Android/Windows build. `npm test`
+import { copyFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = mkdtempSync(join(tmpdir(), 'rummy-'));
+for (const f of ['rummy-logic.js', 'coins.js']) copyFileSync(join(root, f), join(tmp, f.replace('.js', '.mjs')));
+const { RummyGameLogic, Player } = await import(pathToFileURL(join(tmp, 'rummy-logic.mjs')));
+const Coins = await import(pathToFileURL(join(tmp, 'coins.mjs')));
+
+let failed = 0;
+const check = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) failed++; };
+const probe = new RummyGameLogic(['p'], {});
+const C = (r, s) => probe.deck.cards.find(c => c.rank === r && c.suit === s) || (r === 'JOKER' ? { rank: 'JOKER', suit: 'Joker', getPoints: () => 0 } : null);
+
+const g = new RummyGameLogic(['You', 'Computer 1', 'Computer 2'], { hiddenJoker: false });
+g.wild_joker = C('5', 'Clubs');
+const W = g.players[0]; W.hasSeenJoker = true; W.hand = [];
+W.melds = [[C('4','Diamonds'),C('5','Diamonds'),C('6','Diamonds')],[C('7','Hearts'),C('8','Hearts'),C('9','Hearts')],
+    [C('K','Spades'),C('K','Hearts'),C('K','Clubs')],[C('2','Clubs'),C('3','Clubs'),C('4','Clubs'),C('5','Clubs')]];
+check(g.validateDeclaration(W).isValid, 'declaration with wild rank used naturally is valid');
+check(g.isJokerFreeDeclaration(W), 'wild rank used naturally counts as joker-free');
+const W2 = new Player('x', true); W2.hasSeenJoker = true;
+W2.melds = [[C('4','Diamonds'),C('5','Spades'),C('6','Diamonds')], ...W.melds.slice(1)];
+check(!g.isJokerFreeDeclaration(W2), 'wild card substituting is not joker-free');
+
+const L1 = g.players[1]; L1.hasSeenJoker = true;
+L1.melds = [[C('A','Spades'),C('2','Spades'),C('3','Spades')]]; L1.hand = [C('K','Diamonds'),C('9','Spades'),C('5','Hearts')];
+const L2 = g.players[2]; L2.hasSeenJoker = true;
+L2.melds = [[C('Q','Hearts'),C('Q','Spades'),C('Q','Diamonds')]]; L2.hand = [C('3','Hearts')];
+check(g.computeHandPoints(L1) === 19, 'loser deadwood ignores jokers (19)');
+check(g.computeHandPoints(L2) === 33, 'no pure sequence: every card counts (33)');
+g.scores = [0, 0, 0];
+const r = g.calculateScores(0, null);
+check(r.multiplier === 2 && r.delta.join() === '104,0,0', 'winner collects 2x for joker-free; losers unchanged');
+const p = g.calculateScores(null, 1);
+check(p.delta.join() === '80,0,80', 'wrong declaration: every other player collects 80');
+
+const ledger = { version: 3, totalDeals: 0, players: {}, recent: [] };
+Coins.getRecord(ledger, 'You').coins = 9950;
+const names = ['You', 'Computer 1', 'Computer 2'];
+let out = Coins.recordDeal(ledger, names, r);
+check(ledger.players.You.coins === 10054 && out.titleUps[0]?.to.name === 'Rummy Raja', 'crossing 10,000 announces Rummy Raja');
+Coins.recordDeal(ledger, names, r);
+check(ledger.players.You.bestStreak === 2 && ledger.players.You.jokerFreeWins === 2, 'streak and joker-free wins tracked');
+Coins.recordDeal(ledger, names, p);
+check(ledger.players.You.currentStreak === 0 && ledger.players.You.bonusCoins === 80 && ledger.players['Computer 1'].wrongDeclarations === 1, 'wrong declaration ends streak, bonus coins counted');
+check(ledger.players.You.biggestWin === 104 && ledger.players.You.lastDeal === 80, 'biggest deal win and last deal');
+check(Coins.formatCoins(1234567) === '12,34,567', 'Indian digit grouping');
+
+const s = new RummyGameLogic(['a', 'b'], {});
+const total = s.stock_pile.length + s.discard_pile.length;
+s.discard_pile.push(...s.stock_pile.splice(0));
+const top = s.discard_pile[s.discard_pile.length - 1];
+check(!!s.takeFromStock() && s.discard_pile[0] === top && s.stock_pile.length === total - 2, 'empty stock is refilled from the discard pile');
+
+if (failed) { console.error(`${failed} test(s) failed`); process.exit(1); }
+console.log('All tests passed');

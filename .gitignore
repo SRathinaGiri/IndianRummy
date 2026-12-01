@@ -1,0 +1,7 @@
+
+# Node / Capacitor / Electron build output
+node_modules/
+www/
+desktop/node_modules/
+desktop/app-www/
+desktop/dist/

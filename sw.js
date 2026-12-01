@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const CACHE_NAME = `rummy-game-cache-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -8,6 +8,8 @@ const APP_SHELL = [
   'style.css',
   'rummy-logic.js',
   'config.js',
+  'coins.js',
+  'coin-fx.js',
   'ui.js',
   'main-v2.js',
   'drawing-v2.js',

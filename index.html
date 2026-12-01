@@ -18,6 +18,7 @@
 
     <div id="settings-screen">
         <img src="icon-512x512.png" alt="Rummy Game Icon" style="width: 50%; max-width: 256px; margin-bottom: 20px;">
+        <div id="home-purse" class="home-purse"></div>
         <h2>Game Settings</h2>
         <div class="setting-item">
             <label for="num-players">Opponents:</label>
@@ -25,31 +26,6 @@
                 <option value="1" selected>1</option>
                 <option value="2">2</option>
                 <option value="3">3</option>
-            </select>
-        </div>
-        <div class="setting-item">
-            <label for="num-rounds">Rounds:</label>
-            <select id="num-rounds">
-                <option value="1">1</option>
-                <option value="2">2</option>
-                <option value="3" selected>3</option>
-                <option value="4">4</option>
-                <option value="5">5</option>
-                <option value="6">6</option>
-                <option value="7">7</option>
-                <option value="8">8</option>
-                <option value="9">9</option>
-                <option value="10">10</option>
-                <option value="11">11</option>
-                <option value="12">12</option>
-                <option value="13">13</option>
-                <option value="14">14</option>
-                <option value="15">15</option>
-                <option value="16">16</option>
-                <option value="17">17</option>
-                <option value="18">18</option>
-                <option value="19">19</option>
-                <option value="20">20</option>
             </select>
         </div>
         <div class="setting-item">
@@ -84,21 +60,19 @@
 
 
     <div id="scoreboard-screen" style="display: none;">
-        <img src="icon-512x512.png" alt="Rummy Game Icon" style="width: 50%; max-width: 256px; margin-bottom: 20px;">
         <h2 id="round-winner-text"></h2>
         <h2 id="game-winner-text" style="margin-top:10px;"></h2>
-        <h3>Scoreboard</h3>
-        <table id="score-table"></table>
+        <h3>Gold Coin Leaderboard</h3>
+        <div class="table-scroll"><table id="score-table"></table></div>
         <div class="scoreboard-actions">
-            <button id="next-round-btn">Next Round</button>
-            <button id="scoreboard-new-game-btn" style="display: none;">New Game</button>
-            <button id="scoreboard-home-btn" style="display: none;">Back to Home</button>
+            <button id="next-round-btn">Next Deal</button>
+            <button id="scoreboard-home-btn">Leave Table</button>
         </div>
     </div>
     
     <div id="showdown-screen" style="display: none;">
-        <img src="icon-512x512.png" alt="Rummy Game Icon" style="width: 50%; max-width: 256px; margin-bottom: 20px;">
         <h2 id="showdown-title"></h2>
+        <div id="coin-strip" class="coin-strip"></div>
         <div id="showdown-content"></div>
         <button id="continue-to-scoreboard-btn">Continue</button>
     </div>    
@@ -128,8 +102,12 @@
     
     <script type="module" src="main-v2.js"></script>
     <script>
-        if ('serviceWorker' in navigator) {
-            const swVersion = 'v6';
+        // The Android (Capacitor) and Windows (Electron) apps ship their files inside the app,
+        // so the offline cache is only needed for the web (PWA) version.
+        const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
+            || location.protocol === 'app:';
+        if ('serviceWorker' in navigator && !isNativeApp) {
+            const swVersion = 'v7';
             const basePath = window.location.pathname.split('/').slice(0, -1).join('/') + '/';
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register(`${basePath}sw.js?v=${swVersion}`);

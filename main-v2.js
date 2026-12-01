@@ -2,9 +2,8 @@ import * as C from './config.js';
 import * as Drawing from './drawing-v2.js';
 import * as UI from './ui.js';
 import { RummyGameLogic, Player } from './rummy-logic.js';
-
-// 2 = winner collects the other players' points (highest total wins the game)
-const SCORING_VERSION = 2;
+import * as Coins from './coins.js';
+import { playCoinShower, celebrateTitle } from './coin-fx.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     const App = {
@@ -22,9 +21,9 @@ document.addEventListener('DOMContentLoaded', () => {
         jokerFlipState: { animating: false, phase: 1, currentWidth: 0 },
         fastMode: false,
         pendingAiDeclaration: null,
-        winLosses: [],      // rounds won per player
-        roundLosses: [],    // rounds lost per player (someone else won, or own wrong declaration)
-        doubleWins: [],     // joker-free (2x) round wins per player
+        ledger: null,          // persistent gold-coin ledger (coins.js)
+        lastTitleUps: [],      // titles reached in the deal just finished
+        coinFx: null,          // running coin animation (so it can be skipped)
         lastSettings: null,
         autoStartRequested: false,
         pendingAutoStartSettings: null,
@@ -54,6 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.loadAssets();
             this.Elements = UI.initializeUI(this);
             this.loadPersistedSettings();
+            this.updateHomePurse();
             this.maybeTriggerAutoStart();
             this.canvas.addEventListener('click', (e) => this.handleCanvasClick(e));
 
@@ -90,7 +90,6 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             return {
                 numPlayers: clampNumber(safe.numPlayers, 1, 1, 3),
-                numRounds: clampNumber(safe.numRounds, 3, 1),
                 aiDifficulty: ['easy', 'medium', 'hard'].includes(safe.aiDifficulty) ? safe.aiDifficulty : 'hard',
                 hiddenJoker: safe.hiddenJoker !== undefined ? !!safe.hiddenJoker : true,
                 debugMode: !!safe.debugMode,
@@ -101,7 +100,6 @@ document.addEventListener('DOMContentLoaded', () => {
         getSettingsFromDom() {
             return this.normalizeSettings({
                 numPlayers: document.getElementById('num-players').value,
-                numRounds: document.getElementById('num-rounds').value,
                 aiDifficulty: document.getElementById('ai-difficulty').value,
                 hiddenJoker: document.getElementById('hidden-joker').checked,
                 debugMode: document.getElementById('debug-mode').checked,
@@ -113,10 +111,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!settings) return;
             const normalized = this.normalizeSettings(settings);
             const numPlayersSelect = document.getElementById('num-players');
-            const numRoundsSelect = document.getElementById('num-rounds');
             const aiDifficultySelect = document.getElementById('ai-difficulty');
             if (numPlayersSelect) numPlayersSelect.value = String(normalized.numPlayers);
-            if (numRoundsSelect) numRoundsSelect.value = String(normalized.numRounds);
             if (aiDifficultySelect) aiDifficultySelect.value = normalized.aiDifficulty;
             const hiddenJokerCheckbox = document.getElementById('hidden-joker');
             const debugModeCheckbox = document.getElementById('debug-mode');
@@ -178,75 +174,35 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         },
 
-        // --- Score Persistence ---
-        loadScoreHistory() {
-            const n = this.game.players.length;
-            this.winLosses = new Array(n).fill(0);
-            this.roundLosses = new Array(n).fill(0);
-            this.doubleWins = new Array(n).fill(0);
-            const raw = localStorage.getItem('rummyScoreHistory');
-            if (!raw) return false;
-            try {
-                const data = JSON.parse(raw);
-                if (data.scoringVersion !== SCORING_VERSION) {
-                    // A game saved under the old (lowest-score-wins) rules cannot be resumed
-                    // under the new rules: archive it for the statistics and start fresh.
-                    this.archiveScoreHistory();
-                    localStorage.removeItem('rummyScoreHistory');
-                    return false;
-                }
-                if (Array.isArray(data.losses) && data.losses.length === n) {
-                    this.roundLosses = data.losses;
-                }
-                if (Array.isArray(data.doubleWins) && data.doubleWins.length === n) {
-                    this.doubleWins = data.doubleWins;
-                }
-                if (Array.isArray(data.scores) && data.scores.length === this.game.players.length) {
-                    this.game.scores = data.scores;
-                }
-                if (Array.isArray(data.wins) && data.wins.length === this.game.players.length) {
-                    this.winLosses = data.wins;
-                }
-                if (Array.isArray(data.players) && data.players.length === this.game.players.length) {
-                    data.players.forEach((name, i) => {
-                        this.game.players[i].name = name;
-                    });
-                }
-                if (typeof data.round === 'number') {
-                    this.game.currentRound = data.round;
-                }
-                return true;
-            } catch (e) {
-                console.error('Failed to parse score history', e);
-                return false;
-            }
+        // --- Gold-coin ledger ---
+        syncScoresFromLedger() {
+            this.ledger = Coins.loadLedger();
+            this.game.scores = this.game.players.map(p => Coins.getRecord(this.ledger, p.name).coins);
         },
 
-        saveScoreHistory() {
-            const data = {
-                scoringVersion: SCORING_VERSION,
-                round: this.game.currentRound,
-                scores: this.game.scores,
-                wins: this.winLosses,
-                losses: this.roundLosses,
-                doubleWins: this.doubleWins,
-                players: this.game.players.map(p => p.name)
-            };
-            localStorage.setItem('rummyScoreHistory', JSON.stringify(data));
+        // Called once per finished deal, right after game.endRound().
+        recordFinishedDeal() {
+            const result = this.game.lastRoundResult;
+            if (!result) return;
+            this.ledger = Coins.loadLedger();
+            const names = this.game.players.map(p => p.name);
+            const coinsBefore = names.map(n => Coins.getRecord(this.ledger, n).coins);
+            const { titleUps } = Coins.recordDeal(this.ledger, names, result);
+            Coins.saveLedger(this.ledger);
+            this.coinsBeforeDeal = coinsBefore;
+            this.game.scores = names.map(n => this.ledger.players[n].coins);
+            this.lastTitleUps = titleUps;
         },
 
-        archiveScoreHistory() {
-            const raw = localStorage.getItem('rummyScoreHistory');
-            if (!raw) return;
-            try {
-                const data = JSON.parse(raw);
-                const historyRaw = localStorage.getItem('rummyGameHistory');
-                const history = historyRaw ? JSON.parse(historyRaw) : [];
-                history.push({ ...data, timestamp: Date.now() });
-                localStorage.setItem('rummyGameHistory', JSON.stringify(history));
-            } catch (e) {
-                console.error('Failed to archive score history', e);
-            }
+        updateHomePurse() {
+            const el = document.getElementById('home-purse');
+            if (!el) return;
+            const rec = Coins.getRecord(Coins.loadLedger(), 'You');
+            const title = Coins.titleFor(rec.coins);
+            const next = Coins.nextTitle(rec.coins);
+            el.innerHTML = `<div class="purse-coins">🪙 ${Coins.formatCoins(rec.coins)}</div>
+                <div class="purse-title">${title.icon} ${title.name}</div>
+                ${next ? `<div class="purse-next">${Coins.formatCoins(next.min - rec.coins)} coins to ${next.icon} ${next.name}</div>` : ''}`;
         },
 
         // --- Game Loop ---
@@ -297,19 +253,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             this.game = new RummyGameLogic(playerNames, settings);
             this.humanPlayer = this.game.players[0];
-            this.winLosses = new Array(this.game.players.length).fill(0);
-            this.roundLosses = new Array(this.game.players.length).fill(0);
-            this.doubleWins = new Array(this.game.players.length).fill(0);
-
-            const hasHistory = this.loadScoreHistory();
+            this.syncScoresFromLedger();
 
             this.gameLoop();
-
-            if (hasHistory) {
-                this.displayScoreboard(true);
-            } else {
-                this.animateInitialDeal();
-            }
+            this.animateInitialDeal();
         },
 
         resetStateForNewGame() {
@@ -317,9 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 clearTimeout(this.messageTimer);
                 this.messageTimer = null;
             }
-            if (this.Elements.scoreboardScreen) {
-                this.Elements.scoreboardScreen.classList.remove('game-complete');
-            }
+            if (this.coinFx) { this.coinFx.skip(); this.coinFx = null; }
             this.game = null;
             this.humanPlayer = null;
             this.isAnimating = false;
@@ -628,11 +573,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (i !== winnerIndex) this.game.autoMeld(p);
                 });
                 this.game.endRound(winnerIndex, null);
+                this.recordFinishedDeal();
                 this.declarationResult = { isValid: true, winnerName: player.name, penaltyPlayer: null };
                 this.displayShowdownScreen();
             } else {
                 // If invalid, it's a wrong declaration.
                 this.game.endRound(null, this.game.current_player_index);
+                this.recordFinishedDeal();
                 this.declarationResult = { isValid: false, winnerName: null, penaltyPlayer: player };
                 this.displayShowdownScreen();
             }
@@ -644,6 +591,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.game.playerDiscardCard(discarded);
             }
             this.game.endRound(winnerIndex, null);
+            this.recordFinishedDeal();
             this.declarationResult = { isValid: true, winnerName, penaltyPlayer: null };
             this.pendingAiDeclaration = null;
             this.Elements.declareButton.textContent = 'Declare';
@@ -817,25 +765,44 @@ document.addEventListener('DOMContentLoaded', () => {
             const result = this.game.lastRoundResult;
             if (this.declarationResult.isValid) {
                 this.playSound('win');
-                showdownTitle.textContent = winnerName === 'You' ? 'You Win the Round!' : `${winnerName} Wins the Round!`;
-                if (result && result.jokerFree) showdownTitle.textContent += ' 🌟 Joker-free win: points doubled!';
+                showdownTitle.textContent = winnerName === 'You' ? 'You Win the Deal!' : `${winnerName} Wins the Deal!`;
+                if (result && result.jokerFree) showdownTitle.textContent += ' 🌟 Joker-free: coins doubled!';
             } else {
                 this.playSound('error');
-                showdownTitle.textContent = `${penaltyPlayer.name} Made a Wrong Declaration!`;
+                showdownTitle.textContent = `${penaltyPlayer.name} Made a Wrong Declaration! Everyone else collects 80 coins.`;
             }
+
+            // Coin strip: one chip per player; coins fly between chips.
+            const strip = document.getElementById('coin-strip');
+            strip.innerHTML = '';
+            const before = this.coinsBeforeDeal || this.game.scores;
+            this.game.players.forEach((player, index) => {
+                const chip = document.createElement('div');
+                chip.className = 'coin-chip';
+                chip.dataset.index = index;
+                const title = Coins.titleFor(before[index]);
+                chip.innerHTML = `<div class="chip-name">${player.name}</div>
+                    <div class="chip-title">${title.icon} ${title.name}</div>
+                    <div class="chip-coins">🪙 <span class="chip-count">${Coins.formatCoins(before[index])}</span></div>
+                    <div class="chip-gain"></div>`;
+                strip.appendChild(chip);
+            });
+
             showdownContent.innerHTML = '';
             this.game.players.forEach((player, index) => {
                 let pointsLine;
                 if (result && result.penaltyPlayerIndex === index) {
-                    pointsLine = `Wrong declaration penalty: ${result.delta[index]}`;
+                    pointsLine = 'Wrong declaration: no coins this deal';
+                } else if (result && result.penaltyPlayerIndex !== null) {
+                    pointsLine = `Collected: 🪙 ${result.delta[index]}`;
                 } else if (result && result.winnerIndex === index) {
                     pointsLine = result.multiplier > 1
-                        ? `Points Collected: ${result.basePoints} × ${result.multiplier} = +${result.delta[index]}`
-                        : `Points Collected: +${result.delta[index]}`;
-                } else if (result && result.winnerIndex !== null) {
-                    pointsLine = `Points Given to Winner: ${result.pointsGiven[index]}`;
+                        ? `Collected: 🪙 ${result.basePoints} × ${result.multiplier} = ${Coins.formatCoins(result.delta[index])}`
+                        : `Collected: 🪙 ${Coins.formatCoins(result.delta[index])}`;
+                } else if (result) {
+                    pointsLine = `Card points to winner: ${result.pointsGiven[index]}`;
                 } else {
-                    pointsLine = 'Points: 0';
+                    pointsLine = '';
                 }
                 const playerArea = document.createElement('div');
                 playerArea.className = 'showdown-player-area';
@@ -845,14 +812,34 @@ document.addEventListener('DOMContentLoaded', () => {
                 playerArea.innerHTML = `<h4>${player.name}</h4><p>${pointsLine}</p><p>Melds:</p><div class="showdown-card-list">${meldsHtml || 'None'}</div><p>Hand (Deadwood):</p><div class="showdown-card-list">${handHtml || 'None'}</div>`;
                 showdownContent.appendChild(playerArea);
             });
+
+            // Coins fly from each player who handed over points to whoever collected them.
+            const transfers = [];
+            if (result && result.penaltyPlayerIndex !== null) {
+                this.game.players.forEach((_, i) => {
+                    if (i !== result.penaltyPlayerIndex) transfers.push({ from: result.penaltyPlayerIndex, to: i, amount: result.delta[i] });
+                });
+            } else if (result && result.winnerIndex !== null) {
+                this.game.players.forEach((_, i) => {
+                    if (i !== result.winnerIndex && result.pointsGiven[i] > 0) {
+                        transfers.push({ from: i, to: result.winnerIndex, amount: result.pointsGiven[i] * result.multiplier });
+                    }
+                });
+            }
+            if (this.coinFx) this.coinFx.skip();
+            this.coinFx = playCoinShower({
+                strip,
+                transfers,
+                startTotals: before,
+                multiplier: result ? result.multiplier : 1,
+                winnerIndex: result ? result.winnerIndex : null,
+                fast: this.fastMode,
+                muted: this.fastMode,
+                format: Coins.formatCoins
+            });
         },
 
         handleNextRound() {
-            if (this.game && this.game.currentRound >= this.game.settings.numRounds) {
-                this.handleScoreboardNewGame();
-                return;
-            }
-
             this.playSound('click');
             this.Elements.scoreboardScreen.style.display = 'none';
 
@@ -863,127 +850,84 @@ document.addEventListener('DOMContentLoaded', () => {
             this.Elements.gameContainer.style.display = 'block';
             this.Elements.debugArea.style.display = this.game.settings.debugMode ? 'block' : 'none';
             this.game.startNextRound();
+            this.syncScoresFromLedger();
             this.animateInitialDeal();
-        },
-
-        finalizeCompletedGame() {
-            if (!this.game || this.hasArchivedCurrentGame) return;
-            if (this.game.currentRound >= this.game.settings.numRounds) {
-                this.archiveScoreHistory();
-                localStorage.removeItem('rummyScoreHistory');
-                this.winLosses = [];
-                this.hasArchivedCurrentGame = true;
-            }
-        },
-
-        handleScoreboardNewGame() {
-            this.playSound('click');
-            this.Elements.scoreboardScreen.style.display = 'none';
-            if (this.Elements.scoreboardScreen) {
-                this.Elements.scoreboardScreen.classList.remove('game-complete');
-            }
-            this.finalizeCompletedGame();
-            const settings = this.lastSettings ? { ...this.lastSettings } : this.getSettingsFromDom();
-            this.startGame(settings);
         },
 
         handleScoreboardHome() {
             this.playSound('click');
             this.Elements.scoreboardScreen.style.display = 'none';
-            if (this.Elements.scoreboardScreen) {
-                this.Elements.scoreboardScreen.classList.remove('game-complete');
-            }
-            this.finalizeCompletedGame();
             this.resetStateForNewGame();
             this.Elements.gameContainer.style.display = 'none';
             this.Elements.debugArea.style.display = 'none';
             this.Elements.showdownScreen.style.display = 'none';
             this.Elements.settingsScreen.style.display = 'block';
             this.applySettingsToDom(this.lastSettings || this.getSettingsFromDom());
+            this.updateHomePurse();
         },
 
         handleContinueToScoreboard() {
             this.playSound('click');
+            if (this.coinFx) { this.coinFx.skip(); this.coinFx = null; }
             this.Elements.showdownScreen.style.display = 'none';
             this.displayScoreboard();
         },
 
-        displayScoreboard(initial = false) {
+        displayScoreboard() {
             const scoreTable = document.getElementById('score-table');
             const roundWinnerText = document.getElementById('round-winner-text');
             const gameWinnerText = document.getElementById('game-winner-text');
-            const nextRoundBtn = document.getElementById('next-round-btn');
-            const newGameBtn = this.Elements.scoreboardNewGameBtn;
-            const homeBtn = this.Elements.scoreboardHomeBtn;
-            const scoreboardScreen = this.Elements.scoreboardScreen;
             this.Elements.scoreboardScreen.style.display = 'block';
-            gameWinnerText.textContent = '';
 
-            nextRoundBtn.style.display = 'inline-block';
-            if (newGameBtn) newGameBtn.style.display = 'none';
-            if (homeBtn) homeBtn.style.display = 'none';
-
-            const isGameComplete = this.game && this.game.currentRound >= this.game.settings.numRounds;
-            if (scoreboardScreen) {
-                scoreboardScreen.classList.toggle('game-complete', !!isGameComplete);
-            }
-
-            if (!initial && this.declarationResult) {
-                if (this.declarationResult.penaltyPlayer) {
-                    const message = `${this.declarationResult.penaltyPlayer.name} made a wrong declaration!`;
-                    const penaltyIndex = this.game.players.indexOf(this.declarationResult.penaltyPlayer);
-                    if (penaltyIndex >= 0) this.roundLosses[penaltyIndex] = (this.roundLosses[penaltyIndex] || 0) + 1;
-                    roundWinnerText.textContent = isGameComplete ? `🎉 Game Complete! ${message}` : message;
-                } else {
-                    const message = `${this.declarationResult.winnerName} won Round ${this.game.currentRound}!`;
-                    roundWinnerText.textContent = isGameComplete
-                        ? `🎉 Game Complete! ${this.declarationResult.winnerName} won the final round.`
-                        : message;
-                    const winnerIndex = this.game.players.findIndex(p => p.name === this.declarationResult.winnerName);
-                    if (winnerIndex >= 0) {
-                        this.winLosses[winnerIndex] = (this.winLosses[winnerIndex] || 0) + 1;
-                        if (this.game.lastRoundResult && this.game.lastRoundResult.jokerFree) {
-                            this.doubleWins[winnerIndex] = (this.doubleWins[winnerIndex] || 0) + 1;
-                        }
-                        this.game.players.forEach((p, i) => {
-                            if (i !== winnerIndex) this.roundLosses[i] = (this.roundLosses[i] || 0) + 1;
-                        });
-                    }
-                }
-                this.saveScoreHistory();
-            } else if (isGameComplete) {
-                roundWinnerText.textContent = '🎉 Game Complete! Final standings below.';
+            const result = this.game.lastRoundResult;
+            const dealNo = this.game.currentRound;
+            if (result && result.penaltyPlayerIndex !== null) {
+                roundWinnerText.textContent = `Deal ${dealNo}: ${this.game.players[result.penaltyPlayerIndex].name} made a wrong declaration`;
+            } else if (result && result.winnerIndex !== null) {
+                const w = this.game.players[result.winnerIndex].name;
+                roundWinnerText.textContent = `Deal ${dealNo}: ${w} collected 🪙 ${Coins.formatCoins(result.delta[result.winnerIndex])}${result.jokerFree ? ' (joker-free ×2)' : ''}`;
             } else {
-                roundWinnerText.textContent = `Current standings after Round ${this.game.currentRound}`;
+                roundWinnerText.textContent = `Deal ${dealNo}`;
             }
 
-            scoreTable.innerHTML = '<thead><tr><th>Player</th><th>Score</th><th>Wins</th><th>2× Wins</th><th>Losses</th></tr></thead>';
+            // Title announcements
+            gameWinnerText.textContent = '';
+            if (this.lastTitleUps && this.lastTitleUps.length) {
+                gameWinnerText.textContent = this.lastTitleUps
+                    .map(t => `${t.name === 'You' ? 'You are' : t.name + ' is'} now ${t.to.icon} ${t.to.name}!`).join('  ');
+                this.lastTitleUps.forEach(t => celebrateTitle(this.Elements.scoreboardScreen, t, !this.fastMode));
+                this.lastTitleUps = [];
+            }
+
+            // Leaderboard of the players at this table, richest first
+            this.ledger = Coins.loadLedger();
+            const rows = this.game.players.map(p => ({ name: p.name, rec: Coins.getRecord(this.ledger, p.name) }))
+                .sort((a, b) => b.rec.coins - a.rec.coins);
+            scoreTable.innerHTML = `<thead><tr>
+                <th>#</th><th>Player</th><th>Title</th><th>🪙 Coins</th><th>Last Deal</th>
+                <th>Wins</th><th>Joker-free Wins</th><th>Best Streak</th><th>Biggest Deal Win</th>
+            </tr></thead>`;
             const tbody = document.createElement('tbody');
-            this.game.players.forEach((player, index) => {
+            rows.forEach(({ name, rec }, rank) => {
+                const title = Coins.titleFor(rec.coins);
                 const row = tbody.insertRow();
-                row.insertCell().textContent = player.name;
-                row.insertCell().textContent = this.game.scores[index];
-                row.insertCell().textContent = this.winLosses[index] || 0;
-                row.insertCell().textContent = this.doubleWins[index] || 0;
-                row.insertCell().textContent = this.roundLosses[index] || 0;
+                if (name === 'You') row.className = 'you-row';
+                const cells = [
+                    rank === 0 ? '🥇' : rank === 1 ? '🥈' : rank === 2 ? '🥉' : String(rank + 1),
+                    name,
+                    `${title.icon} ${title.name}`,
+                    Coins.formatCoins(rec.coins),
+                    rec.lastDeal > 0 ? `+${Coins.formatCoins(rec.lastDeal)}` : '0',
+                    `${rec.wins} / ${rec.deals}`,
+                    rec.jokerFreeWins,
+                    rec.currentStreak > 1 ? `${rec.bestStreak} (now ${rec.currentStreak}🔥)` : rec.bestStreak,
+                    Coins.formatCoins(rec.biggestWin)
+                ];
+                cells.forEach(text => { row.insertCell().textContent = text; });
             });
             scoreTable.appendChild(tbody);
-            if (isGameComplete) {
-                const highest = Math.max(...this.game.scores);
-                const winnerIndex = this.game.scores.indexOf(highest);
-                const winnerName = this.game.players[winnerIndex].name;
-                gameWinnerText.textContent =
-                    winnerIndex === 0
-                        ? `🏆 Congratulations! You win the game with ${highest} points!`
-                        : `🏆 ${winnerName} wins the game with ${highest} points!`;
-                nextRoundBtn.style.display = 'none';
-                if (newGameBtn) newGameBtn.style.display = 'inline-block';
-                if (homeBtn) homeBtn.style.display = 'inline-block';
-            } else {
-                nextRoundBtn.textContent = 'Next Round';
-            }
+            document.getElementById('next-round-btn').textContent = 'Next Deal';
         },
-
 
         handleRevealJoker() {
             this.playSound('click');

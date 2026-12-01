@@ -123,7 +123,7 @@ button:hover {
     gap: 20px;
 }
 
-#next-round-btn, #continue-to-scoreboard-btn, #scoreboard-new-game-btn, #scoreboard-home-btn {
+#next-round-btn, #continue-to-scoreboard-btn, #scoreboard-home-btn {
     font-size: 20px;
     padding: 10px 30px;
     margin-top: 20px;
@@ -134,65 +134,8 @@ button:hover {
     cursor: pointer;
     font-weight: bold;
 }
-#next-round-btn:hover, #continue-to-scoreboard-btn:hover, #scoreboard-new-game-btn:hover, #scoreboard-home-btn:hover {
+#next-round-btn:hover, #continue-to-scoreboard-btn:hover, #scoreboard-home-btn:hover {
     background-color: #E03030;
-}
-
-#scoreboard-screen.game-complete {
-    animation: scoreboard-celebrate 0.8s ease-out;
-    box-shadow: 0 0 25px rgba(255, 215, 0, 0.7);
-}
-
-#scoreboard-screen.game-complete::before,
-#scoreboard-screen.game-complete::after {
-    content: '';
-    position: absolute;
-    inset: -40px 0 -20px 0;
-    background-image:
-        radial-gradient(circle, rgba(255, 215, 0, 0.85) 0 6px, transparent 7px),
-        radial-gradient(circle, rgba(135, 206, 250, 0.75) 0 5px, transparent 6px),
-        radial-gradient(circle, rgba(255, 99, 132, 0.75) 0 5px, transparent 6px),
-        radial-gradient(circle, rgba(144, 238, 144, 0.75) 0 5px, transparent 6px);
-    background-size: 160px 160px;
-    animation: confetti-fall 2.6s linear infinite;
-    pointer-events: none;
-    opacity: 0.75;
-}
-
-#scoreboard-screen.game-complete::after {
-    animation-delay: 1.3s;
-    background-size: 140px 140px;
-    opacity: 0.5;
-    filter: hue-rotate(60deg);
-}
-
-@keyframes scoreboard-celebrate {
-    0% {
-        transform: scale(0.95);
-        box-shadow: 0 0 0 rgba(255, 215, 0, 0);
-    }
-    60% {
-        transform: scale(1.03);
-        box-shadow: 0 0 35px rgba(255, 215, 0, 0.85);
-    }
-    100% {
-        transform: scale(1);
-        box-shadow: 0 0 18px rgba(255, 215, 0, 0.5);
-    }
-}
-
-@keyframes confetti-fall {
-    0% {
-        transform: translateY(-40px) rotate(0deg);
-        opacity: 0;
-    }
-    15% {
-        opacity: 0.9;
-    }
-    100% {
-        transform: translateY(120px) rotate(1turn);
-        opacity: 0;
-    }
 }
 
 button:disabled {
@@ -310,4 +253,115 @@ button:disabled {
         font-size: 18px;
         padding: 10px 20px;
     }
+}
+
+/* ---------- Gold coins ---------- */
+.home-purse {
+    display: inline-block;
+    background: radial-gradient(circle at 30% 20%, rgba(255, 230, 120, 0.25), rgba(0, 0, 0, 0.25));
+    border: 2px solid #FFD700;
+    border-radius: 14px;
+    padding: 10px 24px;
+    margin-bottom: 10px;
+}
+.home-purse:empty { display: none; }
+.purse-coins { font-size: 30px; font-weight: bold; color: #FFD700; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+.purse-title { font-size: 18px; margin-top: 2px; }
+.purse-next { font-size: 13px; opacity: 0.8; margin-top: 4px; }
+
+.coin-strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px;
+    margin: 10px 0 18px;
+}
+.coin-chip {
+    position: relative;
+    min-width: 130px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 2px solid #C8A531;
+    background: rgba(0, 0, 0, 0.25);
+    transition: opacity 0.4s, box-shadow 0.4s;
+}
+.coin-chip.giver { opacity: 0.7; }
+.coin-chip.collected { box-shadow: 0 0 18px rgba(255, 215, 0, 0.85); border-color: #FFD700; }
+.coin-chip.bump { animation: chip-bump 0.25s ease-out; }
+.chip-name { font-weight: bold; font-size: 17px; }
+.chip-title { font-size: 13px; opacity: 0.85; }
+.chip-coins { font-size: 22px; font-weight: bold; color: #FFD700; margin-top: 4px; }
+.chip-gain { font-size: 15px; color: #9CFF9C; min-height: 18px; }
+@keyframes chip-bump { 0% { transform: scale(1); } 50% { transform: scale(1.12); } 100% { transform: scale(1); } }
+
+.fx-coin {
+    position: fixed;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 1000;
+    background: radial-gradient(circle at 35% 30%, #FFF6B0 0 18%, #FFD700 40%, #C8961E 75%, #8A6512 100%);
+    border: 2px solid #B8860B;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 0 0 3px rgba(255, 240, 160, 0.45);
+    transform: translate(-50%, -50%);
+}
+.fx-coin::after {
+    content: '\20B9';
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: bold 14px Tahoma, sans-serif;
+    color: #8A6512;
+}
+
+.double-badge {
+    position: absolute;
+    top: -14px;
+    right: -14px;
+    background: #C00000;
+    color: #FFD700;
+    border: 2px solid #FFD700;
+    border-radius: 14px;
+    padding: 2px 8px;
+    font-size: 13px;
+    font-weight: bold;
+    animation: badge-pop 0.5s cubic-bezier(.2, 1.6, .4, 1);
+}
+@keyframes badge-pop { 0% { transform: scale(0) rotate(-20deg); } 100% { transform: scale(1) rotate(0); } }
+
+.table-scroll { width: 100%; overflow-x: auto; }
+#score-table th { color: #FFD700; font-size: 15px; }
+#score-table td { font-size: 16px; white-space: nowrap; }
+#score-table tr.you-row td { background: rgba(255, 215, 0, 0.15); font-weight: bold; }
+
+.title-celebration {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 50;
+    animation: fade-in 0.3s;
+}
+.title-card {
+    background: linear-gradient(160deg, #7A0000, #C00000);
+    border: 3px solid #FFD700;
+    border-radius: 16px;
+    padding: 20px 40px;
+    animation: badge-pop 0.6s cubic-bezier(.2, 1.6, .4, 1);
+}
+.title-icon { font-size: 56px; }
+.title-who { font-size: 18px; }
+.title-name { font-size: 32px; font-weight: bold; color: #FFD700; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 700px) {
+    #scoreboard-screen, #showdown-screen { width: 94%; padding: 12px; }
+    #score-table td, #score-table th { font-size: 13px; padding: 5px; }
+    .coin-chip { min-width: 100px; padding: 6px 8px; }
+    .chip-coins { font-size: 18px; }
 }

@@ -12,12 +12,14 @@ This is a fully-featured, web-based Rummy card game built with HTML, CSS, and mo
   - Wild Joker & Printed Jokers.
   - Mandatory two sequences, including one pure sequence, for a valid declaration.
   - "Golden Rummy" (a set of three identical cards) is correctly treated as a pure sequence.
-  - **Winner-collects scoring:** the round winner collects every other player's deadwood points (max 80 each); the highest total wins the game.
-  - **Joker-free double:** a declaration made without using any joker doubles the points collected (a wild-rank card used in its natural place still counts as joker-free).
-  - Wrong declaration costs the declarer 80 points; first player rotates each round; the discard pile is reshuffled when the stock runs out.
+  - **Gold coins:** every deal is independent (no fixed number of rounds). The winner collects every other player's deadwood points as gold coins (max 80 each); nobody loses coins. Coins and records are saved on the device.
+  - **Joker-free double:** a declaration made without using any joker doubles the coins collected (a wild-rank card used in its natural place still counts as joker-free).
+  - **Wrong declaration:** every other player collects 80 coins.
+  - **Titles** from Novice up to Rummy Raja (10,000 coins) and beyond, a leaderboard with wins, joker-free wins, best streak and biggest deal win, and a gold-coin animation after every deal.
 - **Learner Mode:** An optional mode to see the AI's cards and its calculated potential points in real-time, perfect for learning the game's strategy.
 - **Smooth Animations:** All player actions, such as dealing, drawing, and discarding, are represented by clean and logical animations.
-- **Persistent Scoreboard:** Scores and win/loss counts are saved in your browser's local storage so you can continue tracking progress across sessions.
+- **Persistent Leaderboard:** Coins, wins, streaks and titles are saved on the device.
+- **Android and Windows apps:** built automatically by GitHub Actions (Capacitor APK and Electron installer), alongside the PWA.
 
 ## How to Run Locally
 

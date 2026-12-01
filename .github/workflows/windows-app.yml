@@ -1,0 +1,82 @@
+name: Windows App
+
+on:
+  push:
+    branches: [main, gold-coins]
+    paths-ignore: ['**.md', 'android/**', '.github/workflows/android-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish the installer as a GitHub release
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - name: Test game rules and coins
+        run: npm test
+
+      - name: Read version
+        run: |
+          VERSION=$(node -e "const m=require('fs').readFileSync('config.js','utf8').match(/APP_VERSION = 'v([0-9.]+)'/); process.stdout.write(m ? m[1] : '')")
+          test -n "$VERSION"
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILD_NO=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Build installer
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm ci
+          npm run prepare-web
+          npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version="$APP_VERSION"
+          ls -la dist
+          cp "dist/IndianRummy-Setup-${APP_VERSION}.exe" "../IndianRummy-Windows-Setup-v${APP_VERSION}-build${BUILD_NO}.exe"
+          echo "EXE_FILE=IndianRummy-Windows-Setup-v${APP_VERSION}-build${BUILD_NO}.exe" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.EXE_FILE }}
+          path: ${{ env.EXE_FILE }}
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then RELEASE_KIND="--latest"; else RELEASE_KIND="--prerelease"; fi
+          gh release create "windows-v${APP_VERSION}-build${BUILD_NO}" "$EXE_FILE" \
+            --target "$GITHUB_SHA" $RELEASE_KIND \
+            --title "Indian Rummy ${APP_VERSION} for Windows (build ${BUILD_NO})" \
+            --notes "Windows installer built from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}. Run it to install or update; your gold coins are kept."
+
+      - name: Keep only the newest windows release (main only)
+        if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          KEEP="windows-v${APP_VERSION}-build${BUILD_NO}"
+          gh release list --limit 200 --json tagName \
+            --jq '.[] | select(.tagName | startswith("windows-")) | .tagName' |
+          while read -r tag; do
+            [ "$tag" = "$KEEP" ] && continue
+            echo "Deleting old release $tag"
+            gh release delete "$tag" --cleanup-tag --yes
+          done

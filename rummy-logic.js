@@ -656,11 +656,12 @@ export class RummyGameLogic {
 // rummy-logic.js - PART 5 of 7
     
     // --- CORE GAME AND SCORING FUNCTIONS ---
-    // --- SCORING (winner collects) ---
-    // Each loser's deadwood value (capped at 80) is added to the WINNER's score.
+    // --- SCORING (gold coins, winner collects) ---
+    // Each loser's deadwood value (capped at 80) is collected by the WINNER as gold coins.
     // If the winner declared without using any joker, the collection is doubled.
     // A wild-joker-rank card used in its natural place (e.g. 4♦ 5♦ 6♦ when 5s are wild)
-    // does not count as joker usage. A wrong declaration costs the declarer 80 points.
+    // does not count as joker usage. Nobody ever loses coins: on a wrong declaration,
+    // every other player collects 80 coins instead.
     static WRONG_DECLARATION_PENALTY = 80;
     static MAX_POINTS_PER_LOSER = 80;
 
@@ -677,7 +678,10 @@ export class RummyGameLogic {
         };
 
         if (penaltyPlayerIndex !== null) {
-            result.delta[penaltyPlayerIndex] = -RummyGameLogic.WRONG_DECLARATION_PENALTY;
+            // Wrong declaration: every other player collects 80; the declarer collects nothing.
+            this.players.forEach((_, index) => {
+                if (index !== penaltyPlayerIndex) result.delta[index] = RummyGameLogic.WRONG_DECLARATION_PENALTY;
+            });
         } else if (winnerIndex !== null) {
             this.players.forEach((player, index) => {
                 if (index === winnerIndex) return;
