@@ -14,7 +14,8 @@ copyFileSync(join(here, '..', 'app', 'rummy-logic.js'), logicCopy);
 const { RummyGameLogic, DEFAULT_AI_WEIGHTS } = await import(pathToFileURL(logicCopy).href);
 RummyGameLogic.AUTOMELD_CACHE_LIMIT = 300000;
 
-export { DEFAULT_AI_WEIGHTS };
+export { DEFAULT_AI_WEIGHTS, RummyGameLogic };
+export const MASTER_AI_WEIGHTS = (await import(pathToFileURL(logicCopy).href)).MASTER_AI_WEIGHTS;
 export const WEIGHT_KEYS = Object.keys(DEFAULT_AI_WEIGHTS);
 
 export function mulberry32(seed) {

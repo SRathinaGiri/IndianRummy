@@ -45,3 +45,37 @@ unseen deals against Hard: **+14.1 coins per deal** (95% range 13.1 to 15.1), 46
 3-player table (fair share 33%). The biggest change: `pick_threshold` 7 → 24, i.e. take from the
 discard pile only when the card clearly helps. Shipped in the game as the **Master** difficulty
 (`MASTER_AI_WEIGHTS` in `app/rummy-logic.js`).
+
+## Stage 2: neuroevolution (a small neural network grown by evolution)
+
+A small network (18 inputs → 6 hidden → 1, plus 7 draw weights: 128 weights) sits on top of Master
+and corrects its judgement. For each card Master would consider throwing:
+
+    value = -(Master's score) / 100 + network(features of that card)
+
+Inputs include things Master ignores: how far the deal has gone, cards left in the stock, what the next
+player picked up, whether a joker-free (2×) win is still possible, and how active the opponents are.
+All weights start at 0, so the untrained network is exactly Master (verified on 40/40 deals).
+
+Training uses evolution strategies (as in OpenAI's 2017 work): each generation makes 12 pairs of
+networks (weights + noise, weights − noise), plays them all on the same duplicate deals against Master,
+and moves the weights towards the better-scoring noise. No back-propagation is needed.
+
+| What | Command |
+|---|---|
+| Start or continue | `run-neuro.bat` (or `node training/evolve.mjs`) |
+| Fixed time | `run-neuro.bat --hours 96` |
+| Stop | `Ctrl+C` once (after the generation) or twice + `Y` (now; nothing saved is lost) |
+| Honest check on unseen deals | `node training/eval-neuro.mjs training/runs/stage2-neuro/best-network.json --fresh --seeds 3000` |
+
+Output in `training/runs/stage2-neuro/`: `progress.csv` (`bench_edge_vs_master` = extra coins per deal
+over Master), `best-network.json` (the network to ship), `state.json` (checkpoint).
+
+### Why not move-by-move reinforcement learning? (experiment, 1 December 2026)
+
+`training/nn/` and `train-nn.mjs` contain a value network trained from individual moves (TD-Gammon
+style) and a rollout ("imagine the rest of the deal") player. On this laptop both scored *below*
+Master (−8.5 and about −10 coins per deal): a single discard is worth a coin or two, while one deal's
+result swings by 50–100 coins, so lessons from single moves are mostly noise. Making them reliable needs
+roughly 30–100× more simulation (a faster engine and/or many rented CPU cores). Judging whole
+strategies over thousands of duplicate deals (Stages 1 and 2) avoids this.

@@ -620,11 +620,39 @@ export class RummyGameLogic {
         return risk;
     }
 
+    // Master/Hard score for throwing `potentialDiscard` from `discardPool` (lower = better).
+    _discardScore(potentialDiscard, discardPool, player, drawnCard, nextIndex) {
+        const difficulty = this._aiDifficulty();
+        const W = this._weights(player);
+        const tempHand = discardPool.filter(c => c !== potentialDiscard);
+        let score = this._evaluateHandPotential(tempHand, player);
+
+        if (difficulty !== 'easy') {
+            score += this._scoreDiscardRisk(potentialDiscard, nextIndex, player);
+            if (potentialDiscard === drawnCard) score += W.disc_keepDrawn;
+            if (potentialDiscard.getPoints() >= 10 && this._countDiscardedRank(potentialDiscard.rank) > 0) score -= W.disc_highDiscarded;
+        }
+
+        if (this._isHardLike()) {
+            const keptNearMeldBonus = this._scoreNearMeldCards([potentialDiscard], discardPool, player);
+            score += W.disc_nearMeldKeep * Math.max(0, keptNearMeldBonus);
+        }
+        return score;
+    }
+
+    // The cards an AI considers throwing: its deadwood after arranging the 14 cards
+    // (or every card if all 14 are in melds without a valid declaration).
+    _aiDiscardPool(cards, player) {
+        const temp = new Player('dummy', true);
+        temp.hasSeenJoker = player.hasSeenJoker;
+        temp.hand = [...cards];
+        this.autoMeld(temp);
+        return temp.hand.length ? temp.hand : [...cards];
+    }
+
     _chooseAiDiscard(discardPool, player, drawnCard, drawnFromDiscard = false) {
         if (discardPool.length === 0) return null;
 
-        const difficulty = this._aiDifficulty();
-        const W = this._weights(player);
         const nextIndex = (this.current_player_index + 1) % this.players.length;
         let bestCard = null;
         let bestScore = Infinity;
@@ -634,19 +662,7 @@ export class RummyGameLogic {
             // Same rule as for the human: a card just picked from the discard pile cannot be thrown back.
             if (drawnFromDiscard && potentialDiscard === drawnCard && discardPool.length > 1) continue;
 
-            const tempHand = discardPool.filter(c => c !== potentialDiscard);
-            let score = this._evaluateHandPotential(tempHand, player);
-
-            if (difficulty !== 'easy') {
-                score += this._scoreDiscardRisk(potentialDiscard, nextIndex, player);
-                if (potentialDiscard === drawnCard) score += W.disc_keepDrawn;
-                if (potentialDiscard.getPoints() >= 10 && this._countDiscardedRank(potentialDiscard.rank) > 0) score -= W.disc_highDiscarded;
-            }
-
-            if (this._isHardLike()) {
-                const keptNearMeldBonus = this._scoreNearMeldCards([potentialDiscard], discardPool, player);
-                score += W.disc_nearMeldKeep * Math.max(0, keptNearMeldBonus);
-            }
+            const score = this._discardScore(potentialDiscard, discardPool, player, drawnCard, nextIndex);
 
             if (score < bestScore || (score === bestScore && potentialDiscard.getPoints() > (bestCard?.getPoints() || -1))) {
                 bestScore = score;
@@ -663,6 +679,9 @@ export class RummyGameLogic {
         if (this.settings.hiddenJoker && player.canRevealJoker && !player.hasSeenJoker) {
             player.hasSeenJoker = true;
         }
+
+        // A learned policy (training/nn) makes the draw and discard choices; everything else is shared.
+        if (player.aiPolicy) return this._executePolicyTurn(player);
 
         const discardTop = this.discard_pile[this.discard_pile.length - 1];
         let pickFromDiscard = false;
@@ -745,6 +764,47 @@ export class RummyGameLogic {
         
         player.lastDiscardedCard = bestCardToDiscard;
         return { drawn: drawnCard, discarded: bestCardToDiscard, declared: false, source };
+    }
+
+    // Turn for an AI driven by player.aiPolicy = { decideDraw(game, player, top) -> 'discard'|'stock',
+    // chooseDiscard(game, player, cards14, drawnCard, source) -> card }. Declares whenever it can.
+    _executePolicyTurn(player) {
+        const policy = player.aiPolicy;
+        const top = this.discard_pile[this.discard_pile.length - 1];
+        let source = 'stock';
+        if (top && (this.isJoker(top, player) || policy.decideDraw(this, player, top) === 'discard')) source = 'discard';
+        const drawnCard = source === 'discard' ? this.takeFromDiscard() : this.takeFromStock();
+        if (!drawnCard) return { drawn: null, discarded: null, declared: false, source: null };
+        player.lastDrawnCard = drawnCard;
+        const cards = [...player.hand, ...player.melds.flat(), drawnCard];
+        player.melds = [];
+
+        const declaration = this._findWinningDiscard(cards, player, source === 'discard' ? drawnCard : null);
+        if (declaration) {
+            player.melds = declaration.melds;
+            player.hand = [];
+            player.lastDiscardedCard = declaration.discard;
+            return { drawn: drawnCard, discarded: declaration.discard, declared: true, source };
+        }
+
+        let discard = policy.chooseDiscard(this, player, cards, drawnCard, source);
+        if (!cards.includes(discard) || (source === 'discard' && discard === drawnCard)) {
+            discard = cards.find(c => c !== drawnCard && !this.isJoker(c, player)) || cards[0];
+        }
+        // Keep the hand arranged exactly as the rule-based AI would (melds of the 14 cards, minus the discard).
+        const arranged = new Player('dummy', true);
+        arranged.hasSeenJoker = player.hasSeenJoker;
+        arranged.hand = [...cards];
+        this.autoMeld(arranged);
+        if (arranged.hand.includes(discard)) {
+            player.melds = arranged.melds;
+            player.hand = arranged.hand.filter(c => c !== discard);
+        } else {
+            player.hand = cards.filter(c => c !== discard);
+            this.autoMeld(player);
+        }
+        player.lastDiscardedCard = discard;
+        return { drawn: drawnCard, discarded: discard, declared: false, source };
     }
 
     // Returns { discard, melds } if throwing some card leaves a valid 13-card declaration.
