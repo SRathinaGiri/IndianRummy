@@ -1,142 +1,118 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Indian Rummy Game</title>
-    <link rel="icon" type="image/png" href="icon-192x192.png">
-    <link rel="stylesheet" href="style.css">
-    <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#005000"/>    
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Indian Rummy - Gold Coin Edition for Android and Windows</title>
+<meta name="description" content="Classic Indian Rummy against smart computer players. Collect gold coins, win joker-free for double, rise to Rummy Raja. Free for Android and Windows.">
+<link rel="icon" type="image/png" href="app/icon-192x192.png">
+<style>
+  :root { --gold: #FFD700; --felt: #006400; --dark: #004000; --red: #C00000; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Tahoma, "Segoe UI", sans-serif; color: #fff;
+         background: radial-gradient(ellipse at top, #0a7a0a, var(--felt) 45%, var(--dark)); min-height: 100vh; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 18px 40px; text-align: center; }
+  .hero img { width: 120px; height: 120px; border-radius: 26px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  h1 { font-size: clamp(30px, 6vw, 46px); margin: 14px 0 4px; }
+  h1 span { color: var(--gold); }
+  .tag { font-size: 18px; opacity: .9; margin: 0 0 26px; }
+  .downloads { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
+  .dl { flex: 1 1 280px; max-width: 360px; background: rgba(0,0,0,.28); border: 2px solid #C8A531;
+        border-radius: 16px; padding: 20px; }
+  .dl h2 { margin: 0 0 4px; color: var(--gold); font-size: 22px; }
+  .dl p { margin: 4px 0 14px; font-size: 14px; opacity: .85; min-height: 38px; }
+  .btn { display: inline-block; background: var(--red); color: #fff; border: 2px solid var(--gold); border-radius: 10px;
+         padding: 12px 22px; font-weight: bold; font-size: 18px; text-decoration: none; }
+  .btn:hover { background: #E03030; }
+  .meta { display: block; font-size: 12px; opacity: .75; margin-top: 8px; min-height: 15px; }
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 34px 0; text-align: left; }
+  .feature { background: rgba(255,255,255,.08); border-radius: 12px; padding: 14px 16px; }
+  .feature b { color: var(--gold); display: block; margin-bottom: 4px; font-size: 16px; }
+  .feature span { font-size: 14px; opacity: .9; }
+  .legacy { background: rgba(0,0,0,.25); border: 1px dashed rgba(255,215,0,.6); border-radius: 12px; padding: 16px; }
+  .legacy a, footer a { color: var(--gold); }
+  footer { margin-top: 28px; font-size: 13px; opacity: .8; }
+  .coin { display: inline-block; width: 22px; height: 22px; border-radius: 50%; vertical-align: -4px; margin-right: 4px;
+          background: radial-gradient(circle at 35% 30%, #FFF6B0 0 18%, #FFD700 40%, #C8961E 75%, #8A6512 100%); border: 2px solid #B8860B; }
+</style>
 </head>
 <body>
-    <h1 style="display: flex; align-items: center; justify-content: center;">
-    <img src="icon-512x512.png" alt="Rummy Game Icon" style="width: 50px; margin-right: 15px;">
-    Indian Rummy Game
-</h1>
-    
+<main>
+  <section class="hero">
+    <img src="app/icon-512x512.png" alt="Indian Rummy icon">
+    <h1>Indian Rummy <span>Gold Coin Edition</span></h1>
+    <p class="tag"><i class="coin"></i>Play classic 13-card Indian Rummy against smart computer players. Free, offline, no ads.</p>
+  </section>
 
-    <div id="settings-screen">
-        <img src="icon-512x512.png" alt="Rummy Game Icon" style="width: 50%; max-width: 256px; margin-bottom: 20px;">
-        <div id="home-purse" class="home-purse"></div>
-        <h2>Game Settings</h2>
-        <div class="setting-item">
-            <label for="num-players">Opponents:</label>
-            <select id="num-players">
-                <option value="1" selected>1</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-            </select>
-        </div>
-        <div class="setting-item">
-            <label for="ai-difficulty">AI Difficulty:</label>
-            <select id="ai-difficulty">
-                <option value="easy">Easy</option>
-                <option value="medium">Medium</option>
-                <option value="hard" selected>Hard</option>
-            </select>
-        </div>
-        <div class="setting-item">
-            <label for="hidden-joker">Hidden Joker Rule:</label>
-            <input type="checkbox" id="hidden-joker" checked>
-        </div>
-        <div class="setting-item">
-            <label for="debug-mode">Learner Mode (Show AI Hands):</label>
-            <input type="checkbox" id="debug-mode">
-        </div>
-        <div class="setting-item">
-            <label for="fast-mode">Fast Mode (No Animations/Sound):</label>
-            <input type="checkbox" id="fast-mode" checked>
-        </div>
-        <a href="how-to-play.html" style="color: #FFD700; margin-top: 15px; display: inline-block;">How to Play</a>
-        <br>
-        <button id="install-btn" style="display:none;">Install in Local Device</button>
-        <br>
-        <button id="show-stats-btn">Show Statistics</button>
-        <br>
-        <button id="start-game-btn">Start Game</button>
-        <p style="margin-top: 20px; font-size: 14px;">Developed by S. Rathinagiri, in collaboration with Google Gemini</p>
+  <section class="downloads">
+    <div class="dl">
+      <h2>Android</h2>
+      <p>Install the APK on your phone or tablet. Updates install over the old version and keep your coins.</p>
+      <a class="btn" id="android-btn" href="https://github.com/SRathinaGiri/IndianRummy/releases">Download APK</a>
+      <small class="meta" id="android-meta"></small>
     </div>
-
-
-    <div id="scoreboard-screen" style="display: none;">
-        <h2 id="round-winner-text"></h2>
-        <h2 id="game-winner-text" style="margin-top:10px;"></h2>
-        <h3>Gold Coin Leaderboard</h3>
-        <div class="table-scroll"><table id="score-table"></table></div>
-        <div class="scoreboard-actions">
-            <button id="next-round-btn">Next Deal</button>
-            <button id="scoreboard-home-btn">Leave Table</button>
-        </div>
+    <div class="dl">
+      <h2>Windows</h2>
+      <p>Run the installer (Windows 10/11, 64-bit). If SmartScreen warns, choose More info → Run anyway.</p>
+      <a class="btn" id="windows-btn" href="https://github.com/SRathinaGiri/IndianRummy/releases">Download for Windows</a>
+      <small class="meta" id="windows-meta"></small>
     </div>
-    
-    <div id="showdown-screen" style="display: none;">
-        <h2 id="showdown-title"></h2>
-        <div id="coin-strip" class="coin-strip"></div>
-        <div id="showdown-content"></div>
-        <button id="continue-to-scoreboard-btn">Continue</button>
-    </div>    
+  </section>
 
-    <div id="game-container" style="display: none;">
-        <canvas id="gameCanvas" width="1280" height="800"></canvas>
-        <div class="controls">
-            <button id="sortButton">Sort</button>
-            <button id="meldButton">Group</button>
-            <button id="revealJokerButton">Reveal Joker</button>
-            <button id="discardButton">Discard</button>
-            <button id="declareButton">Declare</button>
-        </div>
-    </div>
-    <div id="debug-area" style="display: none;">
-        <h3>AI Hand Debug</h3>
-        <div id="debug-content"></div>
-    </div>
-    <audio id="audio-shuffle" src="shuffle.mp3" preload="auto"></audio>
-    <audio id="audio-draw" src="draw.mp3" preload="auto"></audio>
-    <audio id="audio-discard" src="discard.mp3" preload="auto"></audio>
-    <audio id="audio-meld" src="meld.mp3" preload="auto"></audio>
-    <audio id="audio-declare" src="declare.mp3" preload="auto"></audio>
-    <audio id="audio-win" src="win.mp3" preload="auto"></audio>
-    <audio id="audio-error" src="error.mp3" preload="auto"></audio>
-    <audio id="audio-click" src="click.mp3" preload="auto"></audio>    
-    
-    <script type="module" src="main-v2.js"></script>
-    <script>
-        // The Android (Capacitor) and Windows (Electron) apps ship their files inside the app,
-        // so the offline cache is only needed for the web (PWA) version.
-        const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
-            || location.protocol === 'app:';
-        if ('serviceWorker' in navigator && !isNativeApp) {
-            const swVersion = 'v7';
-            const basePath = window.location.pathname.split('/').slice(0, -1).join('/') + '/';
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register(`${basePath}sw.js?v=${swVersion}`);
-            });
-        }
-    </script>
-    <script>
-        let deferredPrompt;
-        const installBtn = document.getElementById('install-btn');
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            deferredPrompt = e;
-            installBtn.style.display = 'inline-block';
-        });
+  <section class="features">
+    <div class="feature"><b>🪙 Gold coins</b><span>Win a deal and collect every other player's card points as gold coins. Nobody ever loses coins.</span></div>
+    <div class="feature"><b>🌟 Joker-free = double</b><span>Declare without using any joker and your coins are doubled.</span></div>
+    <div class="feature"><b>👑 Titles</b><span>Rise from Novice to Rummy Raja at 10,000 coins, and on to Rummy Chakravarthy.</span></div>
+    <div class="feature"><b>🔥 Streaks and records</b><span>Wins, joker-free wins, best streak and biggest deal win on a leaderboard.</span></div>
+    <div class="feature"><b>🤖 Smart opponents</b><span>One to three computer players, easy to hard, with an optional Learner Mode.</span></div>
+    <div class="feature"><b>🃏 Authentic rules</b><span>Wild and printed jokers, pure sequence required, Golden Rummy, 3-deck shoe. <a href="app/how-to-play.html" style="color:#FFD700">Rules</a></span></div>
+  </section>
 
-        installBtn.addEventListener('click', async () => {
-            if (!deferredPrompt) {
-                return;
-            }
-            deferredPrompt.prompt();
-            await deferredPrompt.userChoice;
-            deferredPrompt = null;
-            installBtn.style.display = 'none';
-        });
+  <section class="legacy">
+    <b>Prefer the classic web version?</b><br>
+    The original browser game (fixed rounds, lowest score wins) is kept as a legacy edition:
+    <a href="legacy/">Play Indian Rummy Classic (legacy)</a>. Your old scores are still there.
+  </section>
 
-        window.addEventListener('appinstalled', () => {
-            deferredPrompt = null;
-            installBtn.style.display = 'none';
-        });
-    </script>
-  </body>
-  </html>
+  <footer>
+    Developed by S. Rathinagiri &middot; <a href="https://github.com/SRathinaGiri/IndianRummy">Source on GitHub</a> &middot;
+    <a href="https://srathinagiri.github.io/">More apps and games</a>
+  </footer>
+</main>
+
+<script>
+  // Retire the old PWA that used to be installed at this address (see sw.js).
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(reg => {
+      const rootScope = new URL('./', location.href).href;
+      if (reg.scope === rootScope) reg.update();
+    }));
+  }
+
+  // Point the buttons at the newest build. Falls back to the Releases page if GitHub can't be reached.
+  (async () => {
+    try {
+      const res = await fetch('https://api.github.com/repos/SRathinaGiri/IndianRummy/releases?per_page=30', { headers: { Accept: 'application/vnd.github+json' } });
+      if (!res.ok) return;
+      const releases = await res.json();
+      const pick = (prefix, ext) => {
+        const candidates = releases.filter(r => r.tag_name.startsWith(prefix) && !r.draft);
+        const rel = candidates.find(r => !r.prerelease) || candidates[0];
+        const asset = rel && rel.assets.find(a => a.name.toLowerCase().endsWith(ext));
+        return asset ? { rel, asset } : null;
+      };
+      const show = (id, found, label) => {
+        if (!found) return;
+        document.getElementById(id + '-btn').href = found.asset.browser_download_url;
+        const mb = (found.asset.size / 1048576).toFixed(1);
+        const date = new Date(found.rel.published_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        document.getElementById(id + '-meta').textContent =
+          `${label} ${found.rel.tag_name.replace(/^(android|windows)-/, '')} · ${mb} MB · ${date}${found.rel.prerelease ? ' · test build' : ''}`;
+      };
+      show('android', pick('android-', '.apk'), 'Version');
+      show('windows', pick('windows-', '.exe'), 'Version');
+    } catch (e) { /* keep the Releases page links */ }
+  })();
+</script>
+</body>
+</html>

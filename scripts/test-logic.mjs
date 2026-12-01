@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = mkdtempSync(join(tmpdir(), 'rummy-'));
-for (const f of ['rummy-logic.js', 'coins.js']) copyFileSync(join(root, f), join(tmp, f.replace('.js', '.mjs')));
+for (const f of ['rummy-logic.js', 'coins.js']) copyFileSync(join(root, 'app', f), join(tmp, f.replace('.js', '.mjs')));
 const { RummyGameLogic, Player } = await import(pathToFileURL(join(tmp, 'rummy-logic.mjs')));
 const Coins = await import(pathToFileURL(join(tmp, 'coins.mjs')));
 

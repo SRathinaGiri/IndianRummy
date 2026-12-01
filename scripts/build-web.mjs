@@ -1,11 +1,12 @@
 // Copies the PWA's runtime files into www/ for Capacitor (Android) and Electron (Windows).
-// The PWA itself keeps running from the repo root.
+// The game's source lives in app/; the repo root holds the download page and legacy/ the old PWA.
 import { cpSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const out = join(root, 'www');
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const root = join(repoRoot, 'app'); // the game's source files
+const out = join(repoRoot, 'www');
 
 const FILES = [
   'index.html', 'how-to-play.html', 'dashboard.html', 'style.css', 'manifest.json', 'sw.js',

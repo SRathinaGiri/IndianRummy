@@ -3,7 +3,7 @@ name: Android APK
 on:
   push:
     branches: [main, gold-coins]
-    paths-ignore: ['**.md', 'desktop/**', '.github/workflows/windows-app.yml']
+    paths-ignore: ['**.md', 'desktop/**', 'legacy/**', 'index.html', 'sw.js', '.github/workflows/windows-app.yml']
   workflow_dispatch:
 
 permissions:
@@ -53,7 +53,7 @@ jobs:
 
       - name: Read version
         run: |
-          VERSION=$(grep -oP "APP_VERSION = 'v\K[0-9.]+" config.js)
+          VERSION=$(grep -oP "APP_VERSION = 'v\K[0-9.]+" app/config.js)
           test -n "$VERSION"
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"

@@ -21,21 +21,31 @@ This is a fully-featured, web-based Rummy card game built with HTML, CSS, and mo
 - **Persistent Leaderboard:** Coins, wins, streaks and titles are saved on the device.
 - **Android and Windows apps:** built automatically by GitHub Actions (Capacitor APK and Electron installer), alongside the PWA.
 
+## Downloads
+
+- **Android:** APK from the [Releases page](https://github.com/SRathinaGiri/IndianRummy/releases) (or the download page at https://srathinagiri.github.io/IndianRummy/).
+- **Windows:** installer from the same Releases page.
+- **Classic web version (legacy):** https://srathinagiri.github.io/IndianRummy/legacy/ - the original PWA (fixed rounds, lowest score wins), kept unchanged.
+
+## Repository Layout
+
+| Folder | What it is |
+|---|---|
+| `index.html`, `sw.js` | Download page served by GitHub Pages; `sw.js` retires the old PWA that used to live at this address |
+| `app/` | The Gold Coin Edition game (HTML/JS), packaged into the apps |
+| `android/` | Capacitor Android project (signed in CI with the shared keystore) |
+| `desktop/` | Electron wrapper and Windows installer settings |
+| `legacy/` | The original PWA, frozen |
+| `scripts/` | `build-web.mjs` (copies `app/` into `www/`) and `test-logic.mjs` (`npm test`) |
+
+Every push to `main` builds the APK and the Windows installer with GitHub Actions and publishes them as releases.
+
 ## How to Run Locally
 
-Because this project uses modern JavaScript Modules, it must be run from a local web server. You cannot just open the `index.html` file in your browser.
-
-1.  Clone or download the project files into a single folder.
-2.  Open a command prompt or terminal in the project's root directory.
-3.  If you have Python 3 installed, you can start a simple web server with the following command:
-    ```bash
-    python -m http.server
-    ```
-4.  Open your web browser (Chrome is recommended for the best PWA features) and navigate to:
-    ```
-    http://localhost:8000
-    ```
-5.  The game should now be running correctly. Look for the "Install" icon in your browser's address bar to add it to your device.
+1. `npm ci && npm test`
+2. Play in a browser: run `python -m http.server` in the repo root and open `http://localhost:8000/app/`.
+3. Windows app: `cd desktop && npm ci && npm start`.
+4. Android: `npm run sync`, then open `android/` in Android Studio.
 
 ## How to Play
 

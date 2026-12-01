@@ -3,7 +3,7 @@ name: Windows App
 on:
   push:
     branches: [main, gold-coins]
-    paths-ignore: ['**.md', 'android/**', '.github/workflows/android-apk.yml']
+    paths-ignore: ['**.md', 'android/**', 'legacy/**', 'index.html', 'sw.js', '.github/workflows/android-apk.yml']
   workflow_dispatch:
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
 
       - name: Read version
         run: |
-          VERSION=$(node -e "const m=require('fs').readFileSync('config.js','utf8').match(/APP_VERSION = 'v([0-9.]+)'/); process.stdout.write(m ? m[1] : '')")
+          VERSION=$(node -e "const m=require('fs').readFileSync('app/config.js','utf8').match(/APP_VERSION = 'v([0-9.]+)'/); process.stdout.write(m ? m[1] : '')")
           test -n "$VERSION"
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "BUILD_NO=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
