@@ -68,6 +68,18 @@ export class Player {
     }
 }
 
+// AI scoring weights ("Hard" opponent). These are the values the game shipped with;
+// the training kit (training/) tunes them by self-play and can save a stronger set.
+export const DEFAULT_AI_WEIGHTS = Object.freeze({
+    near_joker: 14, near_sameRank2: 9, near_sameRank1: 4, near_suited1: 5, near_suited2: 2, near_rankDiscarded: 3,
+    pot_highDeadwoodSeen: 5, pot_valid: 120, pot_perMeld: 10, pot_perPure: 12, pot_twoRuns: 8,
+    pick_completesPure: 18, pick_completesAny: 10, pick_sameRank2: 12, pick_sameRank1: 5, pick_suitedNeighbor: 4,
+    pick_highCardPenalty: 3, pick_highCardBelow: 8, pick_threshold: 7,
+    risk_sameRankAsPickup: 18, risk_adjacentToPickup: 16, risk_gap2Pickup: 8, risk_pickupRank: 5, risk_pickupSuit: 5,
+    risk_rankDiscarded: 5, risk_highCard: 2,
+    disc_keepDrawn: 4, disc_highDiscarded: 6, disc_nearMeldKeep: 1
+});
+
 export class RummyGameLogic {
     constructor(playerNames, gameSettings) {
         this.settings = gameSettings;
@@ -231,23 +243,72 @@ export class RummyGameLogic {
         return new Set(suits).size === suits.length;
     }
 
+    // Index combinations of `pool` (sorted ascending), size k, in lexicographic order.
+    _indexCombos(pool, k, out) {
+        const n = pool.length;
+        if (k > n || k <= 0) return;
+        const idx = [];
+        const rec = (start) => {
+            if (idx.length === k) { out.push(idx.map(i => pool[i])); return; }
+            for (let i = start; i <= n - (k - idx.length); i++) { idx.push(i); rec(i + 1); idx.pop(); }
+        };
+        rec(0);
+    }
+
+    // Groups card positions so that any valid meld lies inside one group:
+    // a run's non-joker cards share a suit, a set's share a rank, and all-joker melds use jokers only.
+    _meldPools(cards, player) {
+        const jokers = [];
+        const bySuit = new Map();
+        const byRank = new Map();
+        cards.forEach((c, i) => {
+            if (this.isJoker(c, player)) { jokers.push(i); return; }
+            if (!bySuit.has(c.suit)) bySuit.set(c.suit, []);
+            bySuit.get(c.suit).push(i);
+            if (!byRank.has(c.rank)) byRank.set(c.rank, []);
+            byRank.get(c.rank).push(i);
+        });
+        const merge = (a) => [...a, ...jokers].sort((x, y) => x - y);
+        return {
+            jokers,
+            runPools: [...bySuit.values()].map(merge),
+            setPools: [...byRank.values()].map(merge)
+        };
+    }
+
+    // Same result (same melds, same order) as testing every 3-6 card combination of the hand,
+    // but only combinations that could possibly be valid are generated.
     _getAllPossibleMelds(hand, player) {
         const runs = [];
         const sets = [];
-        const combinations = (arr, k) => {
-            if (k > arr.length || k <= 0) return [];
-            if (k === arr.length) return [arr];
-            if (k === 1) return arr.map(e => [e]);
-            const combs = [];
-            arr.forEach((e, i) => {
-                const head = arr.slice(i + 1);
-                const tailcombs = combinations(head, k - 1);
-                tailcombs.forEach(tc => combs.push([e, ...tc]));
-            });
-            return combs;
+        const { jokers, runPools, setPools } = this._meldPools(hand, player);
+        const seen = new Set();
+        const candidates = [];
+        const add = (pools, maxK) => {
+            for (const pool of pools) {
+                for (let k = 3; k <= Math.min(6, maxK); k++) {
+                    const combos = [];
+                    this._indexCombos(pool, k, combos);
+                    for (const combo of combos) {
+                        const key = combo.join(',');
+                        if (seen.has(key)) continue;
+                        seen.add(key);
+                        candidates.push(combo);
+                    }
+                }
+            }
         };
-        const allCombs = [...combinations(hand, 3), ...combinations(hand, 4), ...combinations(hand, 5), ...combinations(hand, 6)];
-        for (const meld of allCombs) {
+        add([jokers], 6);
+        add(runPools, 6);
+        add(setPools, 6);
+        // Original order: by size, then lexicographic by position in the hand.
+        candidates.sort((a, b) => {
+            if (a.length !== b.length) return a.length - b.length;
+            for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+            return 0;
+        });
+        for (const combo of candidates) {
+            const meld = combo.map(i => hand[i]);
             if (this._validateRun(meld, player)) runs.push(meld);
             else if (this._validateSet(meld, player)) sets.push(meld);
         }
@@ -269,7 +330,25 @@ export class RummyGameLogic {
 
     // --- AI STRATEGY FUNCTIONS ---
     // The new autoMeld function, as designed by you.
-   autoMeld(player) {
+    // autoMeld is a pure function of (card ranks/suits in order, joker visibility, wild rank),
+    // so its result is cached by that key and replayed onto the actual card objects.
+    autoMeld(player) {
+        const hand = [...player.hand, ...player.melds.flat()];
+        const key = `${player.hasSeenJoker ? 1 : 0}${this.wild_joker ? this.wild_joker.rank : '-'}|` + hand.map(c => c.rank + c.suit[0]).join(',');
+        const cache = RummyGameLogic._autoMeldCache;
+        const hit = cache.get(key);
+        if (hit) {
+            player.melds = hit.melds.map(m => m.map(i => hand[i]));
+            player.hand = hit.rest.map(i => hand[i]);
+            return;
+        }
+        this._autoMeldUncached(player);
+        const pos = new Map(hand.map((c, i) => [c, i]));
+        if (cache.size >= RummyGameLogic.AUTOMELD_CACHE_LIMIT) cache.clear();
+        cache.set(key, { melds: player.melds.map(m => m.map(c => pos.get(c))), rest: player.hand.map(c => pos.get(c)) });
+    }
+
+   _autoMeldUncached(player) {
         const hand = [...player.hand, ...player.melds.flat()];
         player.melds = []; // Start fresh
         let remainingCards = [...hand];
@@ -345,6 +424,11 @@ export class RummyGameLogic {
         return this.settings.aiDifficulty || 'hard';
     }
 
+    // Weights for an AI player: its own set (used in training), else the game's setting, else the defaults.
+    _weights(player) {
+        return (player && player.aiWeights) || this.settings.aiWeights || DEFAULT_AI_WEIGHTS;
+    }
+
     _rankIndex(rank) {
         if (rank === 'A') return 1;
         if (rank === 'J') return 11;
@@ -391,46 +475,48 @@ export class RummyGameLogic {
     }
 
     _scoreNearMeldCards(deadwood, allCards, player) {
+        const W = this._weights(player);
         let bonus = 0;
         const nonJokers = allCards.filter(card => !this.isJoker(card, player) && card.rank !== 'JOKER');
 
         for (const card of deadwood) {
             if (this.isJoker(card, player)) {
-                bonus += 14;
+                bonus += W.near_joker;
                 continue;
             }
 
             const sameRank = nonJokers.filter(other => other !== card && other.rank === card.rank && other.suit !== card.suit).length;
-            if (sameRank >= 2) bonus += 9;
-            else if (sameRank === 1) bonus += 4;
+            if (sameRank >= 2) bonus += W.near_sameRank2;
+            else if (sameRank === 1) bonus += W.near_sameRank1;
 
             const suitedCards = nonJokers.filter(other => other !== card && other.suit === card.suit);
-            if (suitedCards.some(other => this._rankDistance(other.rank, card.rank) === 1)) bonus += 5;
-            if (suitedCards.some(other => this._rankDistance(other.rank, card.rank) === 2)) bonus += 2;
+            if (suitedCards.some(other => this._rankDistance(other.rank, card.rank) === 1)) bonus += W.near_suited1;
+            if (suitedCards.some(other => this._rankDistance(other.rank, card.rank) === 2)) bonus += W.near_suited2;
 
             const discardedRankCount = this._countDiscardedRank(card.rank);
-            if (discardedRankCount >= 2) bonus -= 3;
+            if (discardedRankCount >= 2) bonus -= W.near_rankDiscarded;
         }
 
         return bonus;
     }
 
     _evaluateHandPotential(hand, player) {
+        const W = this._weights(player);
         const details = this._getPotentialDetails(hand, player);
         let score = details.deadwoodPoints;
 
         for (const c of details.deadwood) {
             if (c.getPoints() >= 10 && this.discard_history.some(d => d.rank === c.rank)) {
-                score += 5;
+                score += W.pot_highDeadwoodSeen;
             }
         }
 
         if (details.isValidDeclaration) {
-            score -= 120;
+            score -= W.pot_valid;
         } else {
-            score -= details.melds.length * 10;
-            score -= details.pureRunCount * 12;
-            if (details.runCount >= 2) score -= 8;
+            score -= details.melds.length * W.pot_perMeld;
+            score -= details.pureRunCount * W.pot_perPure;
+            if (details.runCount >= 2) score -= W.pot_twoRuns;
         }
 
         score -= this._scoreNearMeldCards(details.deadwood, hand, player);
@@ -439,23 +525,25 @@ export class RummyGameLogic {
 
     _canCardCompleteMeld(card, hand, player, pureOnly = false) {
         const others = hand.filter(c => c !== card);
-        const combinations = (arr, k) => {
-            if (k > arr.length || k <= 0) return [];
-            if (k === 1) return arr.map(item => [item]);
-            const result = [];
-            arr.forEach((item, index) => {
-                for (const tail of combinations(arr.slice(index + 1), k - 1)) {
-                    result.push([item, ...tail]);
+        const { jokers, runPools, setPools } = this._meldPools(others, player);
+        let pools;
+        if (this.isJoker(card, player)) {
+            pools = [jokers, ...runPools, ...(pureOnly ? [] : setPools)];
+        } else {
+            const sameSuit = others.map((c, i) => i).filter(i => !this.isJoker(others[i], player) && others[i].suit === card.suit);
+            const sameRank = others.map((c, i) => i).filter(i => !this.isJoker(others[i], player) && others[i].rank === card.rank);
+            pools = [[...sameSuit, ...jokers].sort((x, y) => x - y)];
+            if (!pureOnly) pools.push([...sameRank, ...jokers].sort((x, y) => x - y));
+        }
+        for (const pool of pools) {
+            for (let size = 2; size <= 5; size++) {
+                const combos = [];
+                this._indexCombos(pool, size, combos);
+                for (const combo of combos) {
+                    const meld = [card, ...combo.map(i => others[i])];
+                    if (pureOnly && this.isPureSequence(meld, player)) return true;
+                    if (!pureOnly && (this._validateRun(meld, player) || this._validateSet(meld, player))) return true;
                 }
-            });
-            return result;
-        };
-
-        for (let size = 2; size <= 5; size++) {
-            for (const combo of combinations(others, size)) {
-                const meld = [card, ...combo];
-                if (pureOnly && this.isPureSequence(meld, player)) return true;
-                if (!pureOnly && (this._validateRun(meld, player) || this._validateSet(meld, player))) return true;
             }
         }
         return false;
@@ -464,47 +552,48 @@ export class RummyGameLogic {
     _scoreDiscardPickup(card, player) {
         if (!card) return -Infinity;
         if (this.isJoker(card, player)) return 100;
+        const W = this._weights(player);
 
         const hand = [...player.hand, ...player.melds.flat()];
         const currentScore = this._evaluateHandPotential(hand, player);
         const scoreWithCard = this._evaluateHandPotential([...hand, card], player);
         let pickupScore = currentScore - scoreWithCard;
 
-        if (this._canCardCompleteMeld(card, [...hand, card], player, true)) pickupScore += 18;
-        else if (this._canCardCompleteMeld(card, [...hand, card], player, false)) pickupScore += 10;
+        if (this._canCardCompleteMeld(card, [...hand, card], player, true)) pickupScore += W.pick_completesPure;
+        else if (this._canCardCompleteMeld(card, [...hand, card], player, false)) pickupScore += W.pick_completesAny;
 
         const sameRankCount = hand.filter(c => c.rank === card.rank && c.suit !== card.suit).length;
-        if (sameRankCount >= 2) pickupScore += 12;
-        else if (sameRankCount === 1) pickupScore += 5;
+        if (sameRankCount >= 2) pickupScore += W.pick_sameRank2;
+        else if (sameRankCount === 1) pickupScore += W.pick_sameRank1;
 
         const suitedNeighbors = hand.filter(c => c.suit === card.suit && this._rankDistance(c.rank, card.rank) <= 2);
-        pickupScore += suitedNeighbors.length * 4;
+        pickupScore += suitedNeighbors.length * W.pick_suitedNeighbor;
 
-        if (card.getPoints() >= 10 && pickupScore < 8) pickupScore -= 3;
+        if (card.getPoints() >= 10 && pickupScore < W.pick_highCardBelow) pickupScore -= W.pick_highCardPenalty;
         return pickupScore;
     }
 
-    _scoreDiscardRisk(card, nextPlayerIndex) {
+    _scoreDiscardRisk(card, nextPlayerIndex, player = null) {
         if (!card) return 0;
+        const W = this._weights(player);
         let risk = 0;
         const nextLog = this.pickup_log[nextPlayerIndex] || [];
         const lastPickup = nextLog[nextLog.length - 1];
 
         if (lastPickup) {
-            if (card.rank === lastPickup.rank) risk += 18;
-            if (card.suit === lastPickup.suit && this._rankDistance(card.rank, lastPickup.rank) <= 1) risk += 16;
-            else if (card.suit === lastPickup.suit && this._rankDistance(card.rank, lastPickup.rank) === 2) risk += 8;
+            if (card.rank === lastPickup.rank) risk += W.risk_sameRankAsPickup;
+            if (card.suit === lastPickup.suit && this._rankDistance(card.rank, lastPickup.rank) <= 1) risk += W.risk_adjacentToPickup;
+            else if (card.suit === lastPickup.suit && this._rankDistance(card.rank, lastPickup.rank) === 2) risk += W.risk_gap2Pickup;
         }
 
-        const nextPlayer = this.players[nextPlayerIndex];
-        if (nextPlayer && nextPlayer.isAi) {
-            const visibleHand = [...nextPlayer.hand, ...nextPlayer.melds.flat()];
-            if (visibleHand.some(c => c.rank === card.rank && c.suit !== card.suit)) risk += 5;
-            if (visibleHand.some(c => c.suit === card.suit && this._rankDistance(c.rank, card.rank) <= 1)) risk += 5;
-        }
+        // Only what everyone at the table can see: the cards the next player picked up from the
+        // discard pile earlier in this deal (never their actual hand).
+        const earlierPickups = nextLog.slice(0, -1);
+        if (earlierPickups.some(c => c.rank === card.rank && c.suit !== card.suit)) risk += W.risk_pickupRank;
+        if (earlierPickups.some(c => c.suit === card.suit && this._rankDistance(c.rank, card.rank) <= 1)) risk += W.risk_pickupSuit;
 
-        if (this._countDiscardedRank(card.rank) >= 2) risk -= 5;
-        if (card.getPoints() >= 10) risk -= 2;
+        if (this._countDiscardedRank(card.rank) >= 2) risk -= W.risk_rankDiscarded;
+        if (card.getPoints() >= 10) risk -= W.risk_highCard;
         return risk;
     }
 
@@ -512,6 +601,7 @@ export class RummyGameLogic {
         if (discardPool.length === 0) return null;
 
         const difficulty = this._aiDifficulty();
+        const W = this._weights(player);
         const nextIndex = (this.current_player_index + 1) % this.players.length;
         let bestCard = null;
         let bestScore = Infinity;
@@ -525,14 +615,14 @@ export class RummyGameLogic {
             let score = this._evaluateHandPotential(tempHand, player);
 
             if (difficulty !== 'easy') {
-                score += this._scoreDiscardRisk(potentialDiscard, nextIndex);
-                if (potentialDiscard === drawnCard) score += 4;
-                if (potentialDiscard.getPoints() >= 10 && this._countDiscardedRank(potentialDiscard.rank) > 0) score -= 6;
+                score += this._scoreDiscardRisk(potentialDiscard, nextIndex, player);
+                if (potentialDiscard === drawnCard) score += W.disc_keepDrawn;
+                if (potentialDiscard.getPoints() >= 10 && this._countDiscardedRank(potentialDiscard.rank) > 0) score -= W.disc_highDiscarded;
             }
 
             if (difficulty === 'hard') {
                 const keptNearMeldBonus = this._scoreNearMeldCards([potentialDiscard], discardPool, player);
-                score += Math.max(0, keptNearMeldBonus);
+                score += W.disc_nearMeldKeep * Math.max(0, keptNearMeldBonus);
             }
 
             if (score < bestScore || (score === bestScore && potentialDiscard.getPoints() > (bestCard?.getPoints() || -1))) {
@@ -558,7 +648,7 @@ export class RummyGameLogic {
                 pickFromDiscard = true;
             } else {
                 const pickupScore = this._scoreDiscardPickup(discardTop, player);
-                const threshold = this._aiDifficulty() === 'easy' ? 1 : this._aiDifficulty() === 'medium' ? 4 : 7;
+                const threshold = this._aiDifficulty() === 'easy' ? 1 : this._aiDifficulty() === 'medium' ? 4 : this._weights(player).pick_threshold;
                 if (pickupScore >= threshold) {
                     pickFromDiscard = true;
                 }
@@ -662,6 +752,8 @@ export class RummyGameLogic {
     // A wild-joker-rank card used in its natural place (e.g. 4♦ 5♦ 6♦ when 5s are wild)
     // does not count as joker usage. Nobody ever loses coins: on a wrong declaration,
     // every other player collects 80 coins instead.
+    static _autoMeldCache = new Map();
+    static AUTOMELD_CACHE_LIMIT = 20000; // the training kit raises this
     static WRONG_DECLARATION_PENALTY = 80;
     static MAX_POINTS_PER_LOSER = 80;
 

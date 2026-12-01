@@ -6,7 +6,9 @@
   "scripts": {
     "build:web": "node scripts/build-web.mjs",
     "sync": "npm run build:web && npx cap sync android",
-    "test": "node scripts/test-logic.mjs"
+    "test": "node scripts/test-logic.mjs",
+    "train:tune": "node training/tune.mjs",
+    "train:eval": "node training/eval.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",

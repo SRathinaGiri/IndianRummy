@@ -5,3 +5,5 @@ www/
 desktop/node_modules/
 desktop/app-www/
 desktop/dist/
+training/.cache/
+training/runs/
