@@ -401,3 +401,14 @@ body.in-game { justify-content: flex-start; }
 }
 
 #declareButton:disabled { background-color: #808080; color: #ccc; border-color: #555; }
+
+/* Declare confirmation */
+.confirm-overlay { position: fixed; inset: 0; z-index: 1500; background: rgba(0, 0, 0, 0.55); align-items: center; justify-content: center; }
+.confirm-box { background: #004000; border: 3px solid #FFD700; border-radius: 14px; padding: 16px 24px; max-width: 460px; text-align: center; color: #fff; }
+.confirm-box h3 { margin: 0 0 8px; color: #FFD700; font-size: 22px; }
+.confirm-box p { margin: 0 0 14px; font-size: 17px; line-height: 1.4; }
+.confirm-box small { font-size: 14px; opacity: 0.9; }
+.confirm-card { background: #fff; border-radius: 4px; padding: 1px 6px; }
+.confirm-actions { display: flex; justify-content: center; gap: 16px; }
+#confirm-declare-no { background: #C8A531; color: #000; }
+#confirm-declare-yes { background: #C00000; color: #fff; border: 2px solid #FFD700; font-weight: bold; }

@@ -49,6 +49,8 @@ export function initializeUI(App) {
     Elements.meldButton.addEventListener('click', () => App.handleMeld());
     Elements.discardButton.addEventListener('click', () => App.handleDiscard());
     Elements.declareButton.addEventListener('click', () => App.handleDeclare());
+    document.getElementById('confirm-declare-yes').addEventListener('click', () => App.closeDeclareConfirm(true));
+    document.getElementById('confirm-declare-no').addEventListener('click', () => App.closeDeclareConfirm(false));
     Elements.revealJokerButton.addEventListener('click', () => App.handleRevealJoker());
     Elements.continueToScoreboardBtn.addEventListener('click', () => App.handleContinueToScoreboard());
 
@@ -79,7 +81,8 @@ export function updateButtons(App) {
     Elements.autoButton.disabled = App.isAnimating;
     Elements.meldButton.disabled = !(isMyTurn && game.turn_state === 'ACTION' && selectionSize >= 3);
     Elements.discardButton.disabled = !(isMyTurn && game.turn_state === 'ACTION' && (totalCardsInHand + humanPlayer.melds.flat().length) === 14 && selectionSize === 1);
-    Elements.declareButton.disabled = !(isMyTurn && game.turn_state === 'ACTION' && (totalCardsInHand + humanPlayer.melds.flat().length) === 14 && selectionSize === 1);
+    // Active as soon as the player has drawn (14 cards); pressing it asks which card to throw and for confirmation.
+    Elements.declareButton.disabled = App.confirmOpen || !(isMyTurn && game.turn_state === 'ACTION' && (totalCardsInHand + humanPlayer.melds.flat().length) === 14);
     
     Elements.revealJokerButton.style.display = game.settings.hiddenJoker ? 'inline-block' : 'none';
     if (isMyTurn && game.settings.hiddenJoker && !humanPlayer.hasSeenJoker) {

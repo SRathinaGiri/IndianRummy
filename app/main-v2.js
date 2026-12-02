@@ -24,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ledger: null,          // persistent gold-coin ledger (coins.js)
         lastTitleUps: [],      // titles reached in the deal just finished
         coinFx: null,          // running coin animation (so it can be skipped)
+        confirmOpen: false,    // declare confirmation showing
         lastSettings: null,
         autoStartRequested: false,
         pendingAutoStartSettings: null,
@@ -691,11 +692,43 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         },
 
+        // Declare button: needs exactly one selected card (the one thrown), then an in-game confirmation
+        // so nobody declares by accident. It never tells the player whether the declaration is valid.
         handleDeclare() {
             if (this.pendingAiDeclaration) {
                 this.finalizeAiDeclaration();
                 return;
             }
+            if (this.confirmOpen || this.isAnimating) return;
+            const player = this.humanPlayer;
+            if (player.selectedIndices.length !== 1) {
+                this.playSound('error');
+                this.setMessage(player.selectedIndices.length === 0
+                    ? 'Tap the card you want to throw first, then Declare.'
+                    : 'Select only the one card you want to throw.', 3000);
+                return;
+            }
+            const card = player.hand[player.selectedIndices[0]];
+            const loose = player.hand.length - 1;
+            const groups = player.melds.length + (loose > 0 ? 1 : 0);
+            const red = card.suit === 'Hearts' || card.suit === 'Diamonds';
+            const box = document.getElementById('confirm-declare');
+            document.getElementById('confirm-declare-text').innerHTML =
+                `Declare now and throw <b class="${red ? 'card-text-red' : 'card-text-black'} confirm-card">${card.toString()}</b>?<br>` +
+                `<small>Your cards will be checked as ${groups} group${groups === 1 ? '' : 's'}` +
+                (loose > 0 && player.melds.length ? ` (the ${loose} cards not yet grouped count as one group)` : '') +
+                `. If the declaration is wrong, every other player collects 80 coins.</small>`;
+            box.style.display = 'flex';
+            this.confirmOpen = true;
+        },
+
+        closeDeclareConfirm(confirmed) {
+            document.getElementById('confirm-declare').style.display = 'none';
+            this.confirmOpen = false;
+            if (confirmed && this.game && this.game.turn_state === 'ACTION' && this.humanPlayer.selectedIndices.length === 1) this.performDeclare();
+        },
+
+        performDeclare() {
             this.playSound('declare');
             const player = this.game.players[this.game.current_player_index];
             const selectedCardIndex = player.selectedIndices[0];
