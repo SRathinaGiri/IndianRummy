@@ -2,6 +2,7 @@
 export function initializeUI(App) {
     const Elements = {
         sortButton: document.getElementById('sortButton'),
+        autoButton: document.getElementById('autoButton'),
         meldButton: document.getElementById('meldButton'),
         discardButton: document.getElementById('discardButton'),
         declareButton: document.getElementById('declareButton'),
@@ -44,6 +45,7 @@ export function initializeUI(App) {
     Elements.nextRoundBtn.addEventListener('click', () => App.handleNextRound());
     Elements.scoreboardHomeBtn.addEventListener('click', () => App.handleScoreboardHome());
     Elements.sortButton.addEventListener('click', () => App.handleSort());
+    Elements.autoButton.addEventListener('click', () => App.handleAutoArrange());
     Elements.meldButton.addEventListener('click', () => App.handleMeld());
     Elements.discardButton.addEventListener('click', () => App.handleDiscard());
     Elements.declareButton.addEventListener('click', () => App.handleDeclare());
@@ -62,6 +64,7 @@ export function updateButtons(App) {
 
     if (App.pendingAiDeclaration) {
         Elements.sortButton.disabled = App.isAnimating;
+        Elements.autoButton.disabled = App.isAnimating;
         Elements.meldButton.disabled = selectionSize < 3 || App.isAnimating;
         Elements.discardButton.disabled = true;
         Elements.declareButton.disabled = App.isAnimating;
@@ -73,6 +76,7 @@ export function updateButtons(App) {
     Elements.declareButton.textContent = 'Declare';
 
     Elements.sortButton.disabled = App.isAnimating;
+    Elements.autoButton.disabled = App.isAnimating;
     Elements.meldButton.disabled = !(isMyTurn && game.turn_state === 'ACTION' && selectionSize >= 3);
     Elements.discardButton.disabled = !(isMyTurn && game.turn_state === 'ACTION' && (totalCardsInHand + humanPlayer.melds.flat().length) === 14 && selectionSize === 1);
     Elements.declareButton.disabled = !(isMyTurn && game.turn_state === 'ACTION' && (totalCardsInHand + humanPlayer.melds.flat().length) === 14 && selectionSize === 1);

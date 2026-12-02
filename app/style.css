@@ -365,3 +365,39 @@ button:disabled {
     .coin-chip { min-width: 100px; padding: 6px 8px; }
     .chip-coins { font-size: 18px; }
 }
+
+/* ---------- Phones and small screens ---------- */
+#gameCanvas { touch-action: none; display: block; margin: 0 auto; }
+body.in-game > h1 { display: none !important; }
+body.in-game { margin-top: 2px; margin-bottom: 2px; }
+body.in-game { justify-content: flex-start; }
+#game-container { margin-top: 4px; }
+#rotate-hint { display: none; }
+@media (orientation: portrait) and (max-width: 760px) {
+    body.in-game #rotate-hint {
+        display: flex; position: fixed; inset: 0; z-index: 2000; align-items: center; justify-content: center;
+        text-align: center; padding: 30px; font-size: 22px; background: rgba(0, 60, 0, 0.96); color: #FFD700;
+    }
+}
+@media (max-height: 520px) {
+    h1 { font-size: 22px; margin: 6px 0; }
+    h1 img { width: 32px !important; }
+    #settings-screen > img { display: none; }
+    .controls { margin-top: 6px; }
+    .controls button { font-size: 15px; padding: 6px 12px; margin: 0 5px; }
+    .home-purse { padding: 4px 16px; margin-bottom: 4px; }
+    .purse-coins { font-size: 22px; }
+}
+@media (max-width: 760px) {
+    .controls button { font-size: 14px; padding: 6px 10px; margin: 0 3px; }
+}
+@media (max-height: 520px) {
+    #settings-screen { padding: 8px 24px; }
+    #settings-screen h2 { margin: 4px 0; font-size: 20px; }
+    .setting-item { margin: 4px 0; }
+    #settings-screen br { display: none; }
+    #settings-screen button { margin: 4px; }
+    #settings-screen p { margin: 4px 0; }
+}
+
+#declareButton:disabled { background-color: #808080; color: #ccc; border-color: #555; }

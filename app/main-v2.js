@@ -47,17 +47,170 @@ document.addEventListener('DOMContentLoaded', () => {
         
         // --- Initialization ---
         init() {
-            this.canvas.width = C.SCREEN_WIDTH;
-            this.canvas.height = C.SCREEN_HEIGHT;
             this.ctx = this.canvas.getContext('2d');
+            this.fitCanvas();
+            window.addEventListener('resize', () => this.fitCanvas());
+            window.addEventListener('orientationchange', () => setTimeout(() => this.fitCanvas(), 200));
             this.loadAssets();
             this.Elements = UI.initializeUI(this);
             this.loadPersistedSettings();
             this.updateHomePurse();
             this.maybeTriggerAutoStart();
-            this.canvas.addEventListener('click', (e) => this.handleCanvasClick(e));
+            this.setupPointerInput();
 
             // Service worker registration handled in index.html
+        },
+
+        // Scale the 800x310 table to the screen, and draw it at the screen's real pixel density
+        // so card text stays sharp on phones.
+        fitCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 3);
+            this.canvas.width = Math.round(C.SCREEN_WIDTH * dpr);
+            this.canvas.height = Math.round(C.SCREEN_HEIGHT * dpr);
+            this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            this.ctx.imageSmoothingQuality = 'high';
+            const controls = document.querySelector('.controls');
+            const controlsH = controls ? controls.offsetHeight + 16 : 70;
+            const learner = this.game && this.game.settings.debugMode ? 0.35 : 0; // leave room for Learner Mode
+            const availW = window.innerWidth - 12;
+            const availH = (window.innerHeight - controlsH - 24) * (1 - learner);
+            const scale = Math.max(0.3, Math.min(availW / C.SCREEN_WIDTH, availH / C.SCREEN_HEIGHT, 1.6));
+            this.canvas.style.width = `${Math.floor(C.SCREEN_WIDTH * scale)}px`;
+            this.canvas.style.height = `${Math.floor(C.SCREEN_HEIGHT * scale)}px`;
+            this.Elements && this.Elements.gameContainer && (this.Elements.gameContainer.style.width = this.canvas.style.width);
+        },
+
+        toTable(event) {
+            const r = this.canvas.getBoundingClientRect();
+            return {
+                x: (event.clientX - r.left) * (C.SCREEN_WIDTH / r.width),
+                y: (event.clientY - r.top) * (C.SCREEN_HEIGHT / r.height)
+            };
+        },
+
+        // Where each of the human's hand cards and melds is drawn.
+        handGeometry() {
+            const { playAreaStartX, handStartX, handY } = this.getHandLayout(0);
+            const meldRects = [];
+            let x = playAreaStartX;
+            this.humanPlayer.melds.forEach((meld, i) => {
+                const w = meld.length * C.CARD_OVERLAP + C.CARD_WIDTH - C.CARD_OVERLAP;
+                meldRects.push({ x, y: handY, width: w, height: C.CARD_HEIGHT, meldIndex: i });
+                x += w + C.MELD_SPACING;
+            });
+            return { handStartX, handY, meldRects };
+        },
+
+        handIndexAt(p) {
+            const { handStartX, handY } = this.handGeometry();
+            const hand = this.humanPlayer.hand;
+            for (let i = hand.length - 1; i >= 0; i--) {
+                const x = handStartX + i * C.CARD_OVERLAP;
+                const y = this.humanPlayer.selectedIndices.includes(i) ? handY - 20 : handY;
+                const w = i === hand.length - 1 ? C.CARD_WIDTH : C.CARD_OVERLAP;
+                if (p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + C.CARD_HEIGHT) return i;
+            }
+            return -1;
+        },
+
+        // Touch and mouse: a tap works as before; pressing a card and moving it drags it.
+        // Drop on another place in the hand to reorder, on a group to add it, or on the discard pile to throw it.
+        setupPointerInput() {
+            const DRAG_START = 8; // table units
+            this.drag = null;
+            let press = null;
+            this.canvas.addEventListener('pointerdown', (e) => {
+                if (!this.game || !this.humanPlayer || this.isAnimating || this.game.turn_state === 'ROUND_OVER') { press = { tapOnly: true, e }; return; }
+                const p = this.toTable(e);
+                const index = this.handIndexAt(p);
+                press = { p, index, e, tapOnly: index < 0 };
+                if (index >= 0) this.canvas.setPointerCapture(e.pointerId);
+            });
+            this.canvas.addEventListener('pointermove', (e) => {
+                if (!press || press.tapOnly) return;
+                const p = this.toTable(e);
+                if (!this.drag && Math.hypot(p.x - press.p.x, p.y - press.p.y) > DRAG_START) {
+                    this.drag = { index: press.index, card: this.humanPlayer.hand[press.index], x: p.x, y: p.y, target: null };
+                }
+                if (this.drag) {
+                    this.drag.x = p.x; this.drag.y = p.y;
+                    this.drag.target = this.dropTarget(p);
+                    e.preventDefault();
+                }
+            });
+            const finish = (e, cancelled) => {
+                const wasDrag = this.drag;
+                this.drag = null;
+                if (!press) return;
+                const start = press;
+                press = null;
+                if (wasDrag) { if (!cancelled) this.dropCard(wasDrag, this.toTable(e)); return; }
+                if (!cancelled) this.handleCanvasClick(start.e);
+            };
+            this.canvas.addEventListener('pointerup', (e) => finish(e, false));
+            this.canvas.addEventListener('pointercancel', (e) => finish(e, true));
+        },
+
+        canActNow() {
+            const g = this.game;
+            return g && !this.isAnimating && !g.players[g.current_player_index].isAi && g.turn_state === 'ACTION';
+        },
+
+        dropTarget(p) {
+            const inRect = (r) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
+            const discardRect = { x: 340, y: 30, width: C.CARD_WIDTH + 20, height: C.CARD_HEIGHT + 20 };
+            if (inRect(discardRect)) return { type: 'discard' };
+            const { meldRects } = this.handGeometry();
+            const meld = meldRects.find(inRect);
+            if (meld) return { type: 'meld', meldIndex: meld.meldIndex };
+            if (p.y > 150) return { type: 'hand' };
+            return null;
+        },
+
+        dropCard(drag, p) {
+            const player = this.humanPlayer;
+            const from = player.hand.indexOf(drag.card);
+            if (from < 0) return;
+            const target = this.dropTarget(p);
+            if (!target) return;
+            if (target.type === 'discard') {
+                const total = player.hand.length + player.melds.flat().length;
+                if (this.canActNow() && !this.pendingAiDeclaration && total === 14) {
+                    player.selectedIndices = [from];
+                    this.handleDiscard();
+                } else {
+                    this.setMessage(total === 14 ? 'Wait for your turn to discard.' : 'Draw a card first.', 2000);
+                }
+                return;
+            }
+            if (target.type === 'meld') {
+                if (!(this.canActNow() || this.pendingAiDeclaration)) return;
+                const meld = player.melds[target.meldIndex];
+                player.hand.splice(from, 1);
+                meld.push(drag.card);
+                const rankMap = new Map(player.ranks_order.map((r, i) => [r, i]));
+                meld.sort((a, b) => rankMap.get(a.rank) - rankMap.get(b.rank));
+                player.selectedIndices = [];
+                this.playSound('meld');
+                return;
+            }
+            // Reorder within the hand
+            const { handStartX } = this.handGeometry();
+            let to = Math.round((p.x - C.CARD_WIDTH / 2 - handStartX) / C.CARD_OVERLAP);
+            to = Math.max(0, Math.min(player.hand.length - 1, to));
+            player.hand.splice(from, 1);
+            player.hand.splice(to, 0, drag.card);
+            player.selectedIndices = [];
+        },
+
+        // "Auto" button: arrange the hand into groups the way the computer would.
+        handleAutoArrange() {
+            if (!this.game || !this.humanPlayer || this.isAnimating || this.game.turn_state === 'ROUND_OVER') return;
+            this.playSound('click');
+            this.game.autoMeld(this.humanPlayer);
+            this.humanPlayer.selectedIndices = [];
+            const n = this.humanPlayer.melds.length;
+            this.setMessage(n ? `Arranged into ${n} group${n > 1 ? 's' : ''}.` : 'No groups found yet.', 1800);
         },
 
         loadAssets() {
@@ -242,6 +395,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.Elements.showdownScreen.style.display = 'none';
             this.Elements.gameContainer.style.display = 'block';
             this.Elements.debugArea.style.display = settings.debugMode ? 'block' : 'none';
+            document.body.classList.add('in-game');
 
             this.pendingAiDeclaration = null;
             this.hasArchivedCurrentGame = false;
@@ -253,6 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             this.game = new RummyGameLogic(playerNames, settings);
             this.humanPlayer = this.game.players[0];
+            this.fitCanvas();
             this.syncScoresFromLedger();
 
             this.gameLoop();
@@ -620,8 +775,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const canvasRect = this.canvas.getBoundingClientRect();
             const mouse = {
-                x: (event.clientX - canvasRect.left) * (this.canvas.width / canvasRect.width),
-                y: (event.clientY - canvasRect.top) * (this.canvas.height / canvasRect.height)
+                x: (event.clientX - canvasRect.left) * (C.SCREEN_WIDTH / canvasRect.width),
+                y: (event.clientY - canvasRect.top) * (C.SCREEN_HEIGHT / canvasRect.height)
             };
             
             if (this.game.turn_state === 'DRAW') {
@@ -756,6 +911,8 @@ document.addEventListener('DOMContentLoaded', () => {
         },
 
         displayShowdownScreen() {
+            document.body.classList.remove('in-game');
+            this.drag = null;
             this.Elements.gameContainer.style.display = 'none';
             this.Elements.debugArea.style.display = 'none';
             this.Elements.showdownScreen.style.display = 'block';
@@ -849,6 +1006,8 @@ document.addEventListener('DOMContentLoaded', () => {
             this.playSound('shuffle');
             this.Elements.gameContainer.style.display = 'block';
             this.Elements.debugArea.style.display = this.game.settings.debugMode ? 'block' : 'none';
+            document.body.classList.add('in-game');
+            this.fitCanvas();
             this.game.startNextRound();
             this.syncScoresFromLedger();
             this.animateInitialDeal();
@@ -862,6 +1021,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.Elements.debugArea.style.display = 'none';
             this.Elements.showdownScreen.style.display = 'none';
             this.Elements.settingsScreen.style.display = 'block';
+            document.body.classList.remove('in-game');
             this.applySettingsToDom(this.lastSettings || this.getSettingsFromDom());
             this.updateHomePurse();
         },

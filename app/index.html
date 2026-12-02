@@ -82,12 +82,14 @@
         <canvas id="gameCanvas" width="1280" height="800"></canvas>
         <div class="controls">
             <button id="sortButton">Sort</button>
+            <button id="autoButton" title="Arrange your cards into groups automatically">Auto</button>
             <button id="meldButton">Group</button>
             <button id="revealJokerButton">Reveal Joker</button>
             <button id="discardButton">Discard</button>
             <button id="declareButton">Declare</button>
         </div>
     </div>
+    <div id="rotate-hint">📱↻ Turn your phone sideways for the card table</div>
     <div id="debug-area" style="display: none;">
         <h3>AI Hand Debug</h3>
         <div id="debug-content"></div>
@@ -108,7 +110,7 @@
         const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
             || location.protocol === 'app:';
         if ('serviceWorker' in navigator && !isNativeApp) {
-            const swVersion = 'v9';
+            const swVersion = 'v10';
             const basePath = window.location.pathname.split('/').slice(0, -1).join('/') + '/';
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register(`${basePath}sw.js?v=${swVersion}`);

@@ -42,7 +42,7 @@ function drawUngroupButton(ctx, x, y) {
     ctx.strokeStyle = 'black';
     ctx.strokeRect(x, y, C.UNGROUP_BTN_WIDTH, C.UNGROUP_BTN_HEIGHT);
     ctx.fillStyle = 'black';
-    ctx.font = '24px Tahoma';
+    ctx.font = '24px Tahoma, Roboto, "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('⛓️‍💥', x + C.UNGROUP_BTN_WIDTH / 2, y + C.UNGROUP_BTN_HEIGHT / 2 + 2);
@@ -57,7 +57,7 @@ function drawStatusText(App) {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = 'white';
-    ctx.font = '20px Tahoma';
+    ctx.font = '20px Tahoma, Roboto, "Segoe UI", sans-serif';
     ctx.fillText(`Wild Joker:`, statusX, 20);
 
     // --- Joker Reveal Animation Logic (Corrected) ---
@@ -104,23 +104,28 @@ function drawStatusText(App) {
             'Computer won! Arrange and show' :
             `Your Turn: ${game.turn_state}`;
     }
-    ctx.font = '16px Tahoma';
+    ctx.font = '16px Tahoma, Roboto, "Segoe UI", sans-serif';
     ctx.fillStyle = '#FFD700';
     ctx.fillText(statusText, statusX, 150);
 
     // Same rule as the real round-end scoring (jokers 0, no pure sequence => all cards count, cap 80)
     const totalPoints = game.computeHandPoints(humanPlayer);
-    ctx.font = '16px Tahoma';
+    ctx.font = '16px Tahoma, Roboto, "Segoe UI", sans-serif';
     ctx.fillStyle = 'white';
     ctx.fillText(`Hand Points: ${totalPoints}`, statusX, 170);
 
     if (game.message.text) {
-        ctx.font = 'bold 24px Tahoma';
+        // Banner between the piles and the hand, so it never hides the pile labels.
+        ctx.font = 'bold 18px Tahoma, Roboto, "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(255, 255, 153, 0.9)';
-        ctx.fillRect(C.SCREEN_WIDTH / 2 - 250, 15, 500, 40);
+        const w = Math.min(520, ctx.measureText(game.message.text).width + 40);
+        const cx = C.SCREEN_WIDTH / 2 + 60;
+        ctx.fillStyle = 'rgba(255, 255, 153, 0.92)';
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(cx - w / 2, 146, w, 30, 8); else ctx.rect(cx - w / 2, 146, w, 30);
+        ctx.fill();
         ctx.fillStyle = 'black';
-        ctx.fillText(game.message.text, C.SCREEN_WIDTH / 2, 45);
+        ctx.fillText(game.message.text, cx, 167);
     }
 }
 
@@ -134,7 +139,7 @@ export function drawGame(App) {
     const stockPileRect = { x: 250, y: 40 };
     ctx.fillStyle = 'white';
     ctx.textAlign = 'center';
-    ctx.font = '18px Tahoma';
+    ctx.font = '18px Tahoma, Roboto, "Segoe UI", sans-serif';
     ctx.fillText(`Stock (${game.stock_pile.length})`, stockPileRect.x + C.CARD_WIDTH / 2, stockPileRect.y - 15);
     if (game.stock_pile.length > 0) drawCardBack(ctx, stockPileRect.x, stockPileRect.y, App);
 
@@ -155,6 +160,7 @@ export function drawGame(App) {
             const startY = 40;
             ctx.fillStyle = 'white';
             ctx.textAlign = 'left';
+            ctx.font = '14px Tahoma, Roboto, "Segoe UI", sans-serif';
             ctx.fillText(player.name, startX, startY - 10);
             // Always draw one representative card back for each opponent.
             drawCardBack(ctx, startX, startY, App, C.CARD_WIDTH * 0.7, C.CARD_HEIGHT * 0.7);
@@ -187,7 +193,9 @@ export function drawGame(App) {
     });
 
     const handStartX = playAreaStartX + meldsTotalWidth;
+    const dragged = App.drag ? App.drag.card : null;
     humanPlayer.hand.forEach((card, index) => {
+        if (card === dragged) return; // drawn under the finger below
         if (!new Set(App.animatedCards.map(a => a.card)).has(card)) {
             const isSelected = humanPlayer.selectedIndices.includes(index);
             drawCard(ctx, card, handStartX + index * C.CARD_OVERLAP, isSelected ? handAndMeldY - 20 : handAndMeldY, assets);
@@ -195,6 +203,36 @@ export function drawGame(App) {
     });
 
     drawStatusText(App);
+
+    // Drag and drop: highlight where the card would go, then draw it under the finger.
+    if (App.drag) {
+        const t = App.drag.target;
+        ctx.save();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#FFD700';
+        ctx.setLineDash([8, 5]);
+        if (t && t.type === 'discard') ctx.strokeRect(345, 35, C.CARD_WIDTH + 10, C.CARD_HEIGHT + 10);
+        if (t && t.type === 'meld') {
+            let x = playAreaStartX;
+            humanPlayer.melds.forEach((meld, i) => {
+                const w = meld.length * C.CARD_OVERLAP + C.CARD_WIDTH - C.CARD_OVERLAP;
+                if (i === t.meldIndex) ctx.strokeRect(x - 4, handAndMeldY - 4, w + 8, C.CARD_HEIGHT + 8);
+                x += w + C.MELD_SPACING;
+            });
+        }
+        if (t && t.type === 'hand') {
+            const slot = Math.max(0, Math.min(humanPlayer.hand.length - 1, Math.round((App.drag.x - C.CARD_WIDTH / 2 - handStartX) / C.CARD_OVERLAP)));
+            const gx = handStartX + slot * C.CARD_OVERLAP;
+            ctx.setLineDash([]);
+            ctx.beginPath(); ctx.moveTo(gx - 2, handAndMeldY - 6); ctx.lineTo(gx - 2, handAndMeldY + C.CARD_HEIGHT + 6); ctx.stroke();
+        }
+        ctx.restore();
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+        ctx.shadowBlur = 12;
+        drawCard(ctx, App.drag.card, App.drag.x - C.CARD_WIDTH / 2, App.drag.y - C.CARD_HEIGHT / 2, assets);
+        ctx.restore();
+    }
 
     for (let i = App.animatedCards.length - 1; i >= 0; i--) {
         const anim = App.animatedCards[i];
