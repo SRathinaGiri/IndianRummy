@@ -984,7 +984,8 @@ export class RummyGameLogic {
             delta: new Array(n).fill(0),         // change applied to each score this round
             basePoints: 0,
             multiplier: 1,
-            jokerFree: false
+            jokerFree: false,
+            goldenRummy: false
         };
 
         if (penaltyPlayerIndex !== null) {
@@ -1000,6 +1001,7 @@ export class RummyGameLogic {
                 result.basePoints += pts;
             });
             result.jokerFree = this.isJokerFreeDeclaration(this.players[winnerIndex]);
+            result.goldenRummy = this.hasGoldenRummy(this.players[winnerIndex]);
             result.multiplier = result.jokerFree ? 2 : 1;
             result.delta[winnerIndex] = result.basePoints * result.multiplier;
         }
@@ -1007,6 +1009,14 @@ export class RummyGameLogic {
         result.delta.forEach((d, i) => { this.scores[i] += d; });
         this.lastRoundResult = result;
         return result;
+    }
+
+    // Golden Rummy ("Trial"): a meld of the exact same card from all three decks, e.g. 9♣ 9♣ 9♣.
+    // Printed jokers don't count, even three of them.
+    hasGoldenRummy(player) {
+        if (!player) return false;
+        return player.melds.some(m => m.length >= 3 && m[0].rank !== 'JOKER' &&
+            m.every(c => c.rank === m[0].rank && c.suit === m[0].suit));
     }
 
     // True when every meld is valid with all wild-rank cards treated as ordinary cards

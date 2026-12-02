@@ -56,5 +56,21 @@ s.discard_pile.push(...s.stock_pile.splice(0));
 const top = s.discard_pile[s.discard_pile.length - 1];
 check(!!s.takeFromStock() && s.discard_pile[0] === top && s.stock_pile.length === total - 2, 'empty stock is refilled from the discard pile');
 
+// Golden Rummy statistic
+{
+    const gg = new RummyGameLogic(['You', 'Arjun'], { hiddenJoker: false });
+    const three = gg.deck.cards.filter(c => c.rank === '9' && c.suit === 'Clubs').slice(0, 3);
+    const W2 = gg.players[0]; W2.hand = [];
+    W2.melds = [three, [C('7','Hearts'),C('8','Hearts'),C('9','Hearts')], [C('K','Spades'),C('K','Hearts'),C('K','Diamonds')], [C('2','Spades'),C('3','Spades'),C('4','Spades'),C('5','Spades')]];
+    gg.players[1].hand = [C('Q','Hearts')]; gg.players[1].melds = [];
+    const rr = gg.calculateScores(0, null);
+    check(rr.goldenRummy === true && gg.validateDeclaration(W2).isValid, 'Golden Rummy win detected');
+    const L = { version: 3, totalDeals: 0, players: {}, recent: [] };
+    Coins.recordDeal(L, ['You', 'Arjun'], rr);
+    check(L.players.You.goldenRummies === 1 && L.goldenRummies === 1 && L.recent[0].goldenRummy, 'Golden Rummy counted per player and for the table');
+    const jk = gg.deck.cards.filter(c => c.rank === 'JOKER').slice(0, 3);
+    check(!gg.hasGoldenRummy({ melds: [jk] }), 'three printed jokers are not a Golden Rummy');
+}
+
 if (failed) { console.error(`${failed} test(s) failed`); process.exit(1); }
 console.log('All tests passed');

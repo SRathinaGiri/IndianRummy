@@ -7,6 +7,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     renderTitle(you);
     renderCards(you);
+    document.getElementById('golden-all').textContent =
+        `wins with the same card from all 3 decks · ${formatCoins(ledger.goldenRummies || 0)} at your table so far (anyone)`;
     renderLeaderboard(ledger);
     drawPieChart('dealChart', 'dealChart-legend', ['Won', 'Joker-free won', 'Not won'],
         [you.wins - you.jokerFreeWins, you.jokerFreeWins, Math.max(0, you.deals - you.wins)],
@@ -49,23 +51,24 @@ function renderCards(rec) {
     set('biggest-win', formatCoins(rec.biggestWin));
     set('last-deal', rec.lastDeal ? `+${formatCoins(rec.lastDeal)}` : '0');
     set('bonus-coins', formatCoins(rec.bonusCoins));
+    set('golden-rummies', formatCoins(rec.goldenRummies));
 }
 
 function renderLeaderboard(ledger) {
     const table = document.getElementById('leaderboard');
     const rows = Object.keys(ledger.players).map(name => ({ name, rec: getRecord(ledger, name) }))
         .sort((a, b) => b.rec.coins - a.rec.coins);
-    table.innerHTML = '<thead><tr><th>#</th><th>Player</th><th>Title</th><th>🪙 Coins</th><th>Wins</th><th>Joker-free</th><th>Best Streak</th><th>Biggest Win</th></tr></thead>';
+    table.innerHTML = '<thead><tr><th>#</th><th>Player</th><th>Title</th><th>🪙 Coins</th><th>Wins</th><th>Joker-free</th><th>Golden</th><th>Best Streak</th><th>Biggest Win</th></tr></thead>';
     const tbody = document.createElement('tbody');
     if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="8">No deals played yet. Play a deal to start collecting coins!</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9">No deals played yet. Play a deal to start collecting coins!</td></tr>';
     }
     rows.forEach(({ name, rec }, i) => {
         const t = titleFor(rec.coins);
         const tr = tbody.insertRow();
         if (name === 'You') tr.className = 'you-row';
         [i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1, name, `${t.icon} ${t.name}`, formatCoins(rec.coins),
-            `${rec.wins} / ${rec.deals}`, rec.jokerFreeWins, rec.bestStreak, formatCoins(rec.biggestWin)]
+            `${rec.wins} / ${rec.deals}`, rec.jokerFreeWins, rec.goldenRummies, rec.bestStreak, formatCoins(rec.biggestWin)]
             .forEach(v => { tr.insertCell().textContent = v; });
     });
     table.appendChild(tbody);

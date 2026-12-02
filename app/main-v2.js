@@ -957,6 +957,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.playSound('win');
                 showdownTitle.textContent = winnerName === 'You' ? 'You Win the Deal!' : `${winnerName} Wins the Deal!`;
                 if (result && result.jokerFree) showdownTitle.textContent += ' 🌟 Joker-free: coins doubled!';
+                if (result && result.goldenRummy) showdownTitle.textContent += ' 🥇 Golden Rummy!';
             } else {
                 this.playSound('error');
                 showdownTitle.textContent = `${penaltyPlayer.name} Made a Wrong Declaration! Everyone else collects 80 coins.`;
@@ -1078,7 +1079,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 roundWinnerText.textContent = `Deal ${dealNo}: ${this.game.players[result.penaltyPlayerIndex].name} made a wrong declaration`;
             } else if (result && result.winnerIndex !== null) {
                 const w = this.game.players[result.winnerIndex].name;
-                roundWinnerText.textContent = `Deal ${dealNo}: ${w} collected 🪙 ${Coins.formatCoins(result.delta[result.winnerIndex])}${result.jokerFree ? ' (joker-free ×2)' : ''}`;
+                roundWinnerText.textContent = `Deal ${dealNo}: ${w} collected 🪙 ${Coins.formatCoins(result.delta[result.winnerIndex])}${result.jokerFree ? ' (joker-free ×2)' : ''}${result.goldenRummy ? ' with a 🥇 Golden Rummy' : ''}`;
             } else {
                 roundWinnerText.textContent = `Deal ${dealNo}`;
             }
@@ -1098,7 +1099,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 .sort((a, b) => b.rec.coins - a.rec.coins);
             scoreTable.innerHTML = `<thead><tr>
                 <th>#</th><th>Player</th><th>Title</th><th>🪙 Coins</th><th>Last Deal</th>
-                <th>Wins</th><th>Joker-free Wins</th><th>Best Streak</th><th>Biggest Deal Win</th>
+                <th>Wins</th><th>Joker-free Wins</th><th>Golden Rummy</th><th>Best Streak</th><th>Biggest Deal Win</th>
             </tr></thead>`;
             const tbody = document.createElement('tbody');
             rows.forEach(({ name, rec }, rank) => {
@@ -1113,6 +1114,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     rec.lastDeal > 0 ? `+${Coins.formatCoins(rec.lastDeal)}` : '0',
                     `${rec.wins} / ${rec.deals}`,
                     rec.jokerFreeWins,
+                    rec.goldenRummies,
                     rec.currentStreak > 1 ? `${rec.bestStreak} (now ${rec.currentStreak}🔥)` : rec.bestStreak,
                     Coins.formatCoins(rec.biggestWin)
                 ];

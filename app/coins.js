@@ -48,6 +48,7 @@ function emptyRecord() {
         biggestWin: 0,       // most coins collected in one deal
         lastDeal: 0,         // coins collected in the most recent deal
         wrongDeclarations: 0,
+        goldenRummies: 0,    // wins declared with a Golden Rummy (same card from all three decks)
         bonusCoins: 0        // coins collected from others' wrong declarations
     };
 }
@@ -109,6 +110,7 @@ export function getRecord(ledger, name) {
 export function recordDeal(ledger, names, result) {
     const titleUps = [];
     ledger.totalDeals += 1;
+    if (result.goldenRummy) ledger.goldenRummies = (ledger.goldenRummies || 0) + 1;
     names.forEach((name, i) => {
         const rec = getRecord(ledger, name);
         const before = titleFor(rec.coins);
@@ -120,6 +122,7 @@ export function recordDeal(ledger, names, result) {
         if (result.winnerIndex === i && result.penaltyPlayerIndex === null) {
             rec.wins += 1;
             if (result.jokerFree) rec.jokerFreeWins += 1;
+            if (result.goldenRummy) rec.goldenRummies += 1;
             rec.currentStreak += 1;
             rec.bestStreak = Math.max(rec.bestStreak, rec.currentStreak);
         } else {
@@ -139,7 +142,8 @@ export function recordDeal(ledger, names, result) {
         winner: result.winnerIndex !== null ? names[result.winnerIndex] : null,
         wrongDeclaration: result.penaltyPlayerIndex !== null ? names[result.penaltyPlayerIndex] : null,
         coins: [...result.delta],
-        jokerFree: !!result.jokerFree
+        jokerFree: !!result.jokerFree,
+        goldenRummy: !!result.goldenRummy
     });
     if (ledger.recent.length > MAX_RECENT_DEALS) ledger.recent.splice(0, ledger.recent.length - MAX_RECENT_DEALS);
     return { titleUps };
