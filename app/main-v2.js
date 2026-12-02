@@ -403,7 +403,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const playerNames = ['You'];
             for (let i = 0; i < settings.numPlayers; i++) {
-                playerNames.push(`Computer ${i + 1}`);
+                playerNames.push(Coins.COMPUTER_NAMES[i]);
             }
 
             this.game = new RummyGameLogic(playerNames, settings);

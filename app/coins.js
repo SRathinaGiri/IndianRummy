@@ -56,6 +56,9 @@ function safeStorage() {
     try { return window.localStorage; } catch (e) { return null; }
 }
 
+// The computer players' names (seat 1, 2, 3). Earlier versions called them "Computer 1/2/3".
+export const COMPUTER_NAMES = ['Arjun', 'Meena', 'Karthik'];
+
 export function loadLedger() {
     const store = safeStorage();
     let data = null;
@@ -65,6 +68,21 @@ export function loadLedger() {
     if (!data || data.version !== LEDGER_VERSION) {
         data = { version: LEDGER_VERSION, totalDeals: 0, players: {}, recent: [] };
     }
+    // Carry the old "Computer N" records (coins, wins, titles) over to the new names, once.
+    COMPUTER_NAMES.forEach((name, i) => {
+        const old = `Computer ${i + 1}`;
+        if (data.players[old] && !data.players[name]) {
+            data.players[name] = data.players[old];
+            delete data.players[old];
+            data.recent.forEach(d => {
+                d.players = d.players.map(p => (p === old ? name : p));
+                if (d.winner === old) d.winner = name;
+                if (d.wrongDeclaration === old) d.wrongDeclaration = name;
+            });
+            data.migrated = true;
+        }
+    });
+    if (data.migrated) { delete data.migrated; saveLedger(data); }
     return data;
 }
 

@@ -145,7 +145,7 @@ export function updateDebugView(App) {
             const moveHtml = `<span style="font-size: 12px; color: #333;">(Drawn: ${drawnText} | Discarded: ${discardedText})</span>`;
             
             const jokerSeenStatus = p.hasSeenJoker ? 'Yes' : 'No';
-            playerDiv.innerHTML = `<b>${p.name} :</b> ${fullHandHtml} <br> ${moveHtml}(Joker Seen: ${jokerSeenStatus}) (Real Points: ${realPoints} | AI Score: ${potentialScore})`;
+            playerDiv.innerHTML = `<b>${p.name} :</b> ${fullHandHtml} <br> ${moveHtml}(Joker Seen: ${jokerSeenStatus}) (Real Points: ${realPoints} | AI Score: ${Number(potentialScore).toFixed(1)})`;
             debugContent.appendChild(playerDiv);
         }
     });

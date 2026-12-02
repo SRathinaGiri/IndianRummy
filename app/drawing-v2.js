@@ -101,7 +101,7 @@ function drawStatusText(App) {
         statusText = `${currentPlayer.name}'s Turn`;
     } else {
         statusText = App.pendingAiDeclaration ?
-            'Computer won! Arrange and show' :
+            `${game.players[App.pendingAiDeclaration.winnerIndex].name} declared! Arrange and Show` :
             `Your Turn: ${game.turn_state}`;
     }
     ctx.font = '16px Tahoma, Roboto, "Segoe UI", sans-serif';
