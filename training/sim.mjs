@@ -15,7 +15,8 @@ const { RummyGameLogic, DEFAULT_AI_WEIGHTS } = await import(pathToFileURL(logicC
 RummyGameLogic.AUTOMELD_CACHE_LIMIT = 300000;
 
 export { DEFAULT_AI_WEIGHTS, RummyGameLogic };
-export const MASTER_AI_WEIGHTS = (await import(pathToFileURL(logicCopy).href)).MASTER_AI_WEIGHTS;
+const logic = await import(pathToFileURL(logicCopy).href);
+export const { MASTER_AI_WEIGHTS, NeuroPolicy, N_IN, N_HID, N_DRAW, N_PARAMS, MASTER_NEURAL_PARAMS } = logic;
 export const WEIGHT_KEYS = Object.keys(DEFAULT_AI_WEIGHTS);
 
 export function mulberry32(seed) {

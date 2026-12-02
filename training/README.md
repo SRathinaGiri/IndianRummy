@@ -79,3 +79,11 @@ Master (−8.5 and about −10 coins per deal): a single discard is worth a coin
 result swings by 50–100 coins, so lessons from single moves are mostly noise. Making them reliable needs
 roughly 30–100× more simulation (a faster engine and/or many rented CPU cores). Judging whole
 strategies over thousands of duplicate deals (Stages 1 and 2) avoids this.
+
+## Stage 2 result (2 December 2026)
+
+188 generations overnight (about 12 hours, i5-1135G7). Best network from generation 120, checked on 7,500
+unseen deals against the weights-only Master: **+1.6 coins per deal** (95% range 0.7 to 2.5), 35.1% of
+deals won at a 3-player table (fair share 33.3%). The fixed benchmark showed +2.9: the gap is the
+"winner's curse" of picking the best of many noisy measurements. The network now drives the game's
+**Master** opponents (`MASTER_NEURAL_PARAMS` in `app/rummy-logic.js`, version 2.2.0).

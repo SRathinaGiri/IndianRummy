@@ -95,6 +95,138 @@ export const MASTER_AI_WEIGHTS = Object.freeze({
     disc_keepDrawn: 3.777, disc_highDiscarded: 6.105, disc_nearMeldKeep: 1.593
 });
 
+// ---------------------------------------------------------------------------------------------
+// Master's neural network (Stage 2 neuroevolution, generation 120): a small network that corrects
+// Master's discard and draw judgement. Checked on 7,500 unseen deals against the weights-only Master:
+// +1.6 coins per deal (95% range 0.7 to 2.5), 35.1% of deals won at a 3-player table.
+// With all parameters 0 it plays exactly like the weights-only Master.
+// The training kit (training/neuro) imports this same code, so training and the game never differ.
+// ---------------------------------------------------------------------------------------------
+export const N_IN = 18;      // discard-network inputs
+export const N_HID = 6;      // hidden neurons (tanh)
+export const N_DRAW = 7;     // draw-correction inputs (linear)
+// Parameter layout: [W1 (N_IN*N_HID) | b1 (N_HID) | w2 (N_HID) | b2 (1) | wd (N_DRAW)]
+export const N_PARAMS = N_IN * N_HID + N_HID + N_HID + 1 + N_DRAW;
+
+const view = (player, extra = {}) => ({ hasSeenJoker: player.hasSeenJoker, aiWeights: MASTER_AI_WEIGHTS, ...extra });
+
+function discardNet(p, x) {
+    let out = p[N_IN * N_HID + 2 * N_HID];
+    for (let h = 0; h < N_HID; h++) {
+        let z = p[N_IN * N_HID + h];
+        for (let i = 0; i < N_IN; i++) if (x[i] !== 0) z += p[i * N_HID + h] * x[i];
+        out += p[N_IN * N_HID + N_HID + h] * Math.tanh(z);
+    }
+    return out;
+}
+
+function drawNet(p, x) {
+    const o = N_IN * N_HID + 2 * N_HID + 1;
+    let s = 0;
+    for (let i = 0; i < N_DRAW; i++) s += p[o + i] * x[i];
+    return s;
+}
+
+// Public-information summary of the opponents.
+function opponentSignals(game, me) {
+    const n = game.players.length;
+    const next = (me + 1) % n;
+    let maxPickups = 0;
+    for (let i = 0; i < n; i++) if (i !== me) maxPickups = Math.max(maxPickups, (game.pickup_log[i] || []).length);
+    return { next, nextLog: game.pickup_log[next] || [], maxPickups };
+}
+
+export class NeuroPolicy {
+    constructor(params) { this.p = params; }
+
+    decideDraw(game, player, top) {
+        const hand = [...player.hand, ...player.melds.flat()];
+        const v = view(player, { hand, melds: [] });
+        const base = game._scoreDiscardPickup(top, v);
+        const me = game.players.indexOf(player);
+        const deadwood = game._getPotentialDetails(hand, player).deadwood.length;
+        const x = [
+            Math.min(1, game.discard_history.length / 60),           // how far the deal has gone
+            game.stock_pile.length / 120,                            // stock left
+            top.getPoints() / 10,                                    // value of the open card
+            game._canCardCompleteMeld(top, [...hand, top], player, true) ? 1 : 0, // completes a pure sequence
+            deadwood / 13,                                           // how unfinished my hand is
+            opponentSignals(game, me).maxPickups / 6,                // how active opponents are
+            1                                                        // constant
+        ];
+        return base + 10 * drawNet(this.p, x) >= MASTER_AI_WEIGHTS.pick_threshold ? 'discard' : 'stock';
+    }
+
+    chooseDiscard(game, player, cards, drawnCard, source) {
+        const me = game.players.indexOf(player);
+        const pool = game._aiDiscardPool(cards, player);
+        const v = view(player);
+        const { next, nextLog, maxPickups } = opponentSignals(game, me);
+        const phase = Math.min(1, game.discard_history.length / 60);
+        const stock = game.stock_pile.length / 120;
+        const players = (game.players.length - 2) / 2;
+        const jokers = cards.filter(c => game.isJoker(c, player)).length / 2;
+
+        const options = [];
+        for (const card of pool) {
+            if (game.isJoker(card, player) && pool.length > 1) continue;
+            if (source === 'discard' && card === drawnCard && pool.length > 1) continue;
+            options.push({ card, score: game._discardScore(card, pool, v, drawnCard, next) });
+        }
+        if (!options.length) return pool[0];
+        const minScore = Math.min(...options.map(o => o.score));
+
+        let best = null, bestValue = -Infinity;
+        for (const o of options) {
+            const card = o.card;
+            const hand13 = cards.filter(c => c !== card);
+            const d = game._getPotentialDetails(hand13, player);
+            const jokerInMeld = d.melds.some(m => m.some(c => game.isJoker(c, player)));
+            const x = [
+                (o.score - minScore) / 50,                                             // how much worse than Master's choice
+                card.getPoints() / 10,
+                card === drawnCard ? 1 : 0,
+                Math.max(0, game._scoreNearMeldCards([card], pool, v)) / 20,           // how useful the card was
+                Math.max(-1, Math.min(1, game._scoreDiscardRisk(card, next, v) / 20)), // risk of feeding the next player
+                game.discard_history.filter(c => c.rank === card.rank).length / 3,
+                nextLog.some(c => c.rank === card.rank) ? 1 : 0,
+                nextLog.some(c => c.suit === card.suit && game._rankDistance(c.rank, card.rank) <= 2) ? 1 : 0,
+                phase,
+                stock,
+                d.deadwoodPoints / 80,
+                d.melds.length / 4,
+                d.pureRunCount > 0 ? 1 : 0,
+                d.runCount >= 2 ? 1 : 0,
+                jokers,
+                jokerInMeld ? 0 : 1,                                                   // joker-free (2x) still possible
+                players,
+                maxPickups / 6
+            ];
+            const value = -o.score / 100 + discardNet(this.p, x);
+            if (value > bestValue || (value === bestValue && card.getPoints() > (best?.getPoints() || -1))) {
+                bestValue = value; best = card;
+            }
+        }
+        return best;
+    }
+}
+export const MASTER_NEURAL_PARAMS = Object.freeze([
+    -0.011416, 0.349805, -0.224922, -0.058005, 0.099607, -0.390035, 0.031372, 0.174438, 0.040288, -0.033662,
+    -0.108982, -0.14022, 0.202319, -0.205363, 0.008938, 0.000188, -0.010888, 0.172505, -0.33112, 0.197741,
+    -0.007008, 0.117485, -0.194279, -0.013649, -0.040772, -0.150232, 0.064746, 0.093798, 0.11243, 0.547147,
+    0.02221, 0.07221, -0.327154, -0.112025, -0.256279, -0.036677, -0.277527, -0.151437, 0.098031, -0.015102,
+    -0.086903, -0.000339, 0.09232, -0.02328, 0.261473, -0.183802, -0.065477, 0.024063, -0.013962, -0.05402,
+    0.069459, 0.181008, 0.477341, 0.124191, -0.087041, 0.053948, -0.024831, 0.107878, 0.356716, -0.082022,
+    -0.374621, 0.152572, 0.076303, 0.004215, 0.015295, 0.014088, -0.205314, -0.08142, -0.130206, 0.073431,
+    0.024021, -0.128173, -0.004713, -0.195664, 0.505309, 0.03059, 0.24558, 0.073734, -0.114531, -0.111445,
+    0.400454, -0.248718, 0.169096, 0.178008, 0.170241, -0.053304, 0.062241, -0.013284, 0.049864, -0.343765,
+    0.154706, 0.192426, 0.097457, -0.137518, 0.138192, 0.330224, 0.258572, 0.060344, 0.344171, -0.133412,
+    -0.036579, -0.019609, 0.144782, 0.108526, 0.036666, 0.029698, -0.035376, 0.016583, 0.165171, -0.122519,
+    -0.037547, -0.142783, 0.030283, -0.225511, 0.119367, -0.320833, 0.237749, 0.072232, 0.09365, 0.342245,
+    -0.020384, -0.055633, 0.041201, 0.053949, -0.044615, -0.156183, 0.011744, -0.235724
+]);
+const MASTER_NEURAL_POLICY = new NeuroPolicy(MASTER_NEURAL_PARAMS);
+
 export class RummyGameLogic {
     constructor(playerNames, gameSettings) {
         this.settings = gameSettings;
@@ -680,8 +812,12 @@ export class RummyGameLogic {
             player.hasSeenJoker = true;
         }
 
-        // A learned policy (training/nn) makes the draw and discard choices; everything else is shared.
-        if (player.aiPolicy) return this._executePolicyTurn(player);
+        // A learned policy makes the draw and discard choices; everything else is shared.
+        if (player.aiPolicy) return this._executePolicyTurn(player, player.aiPolicy);
+        // In the game, Master opponents play with Master's neural network.
+        if (!player.aiWeights && !this.settings.aiWeights && this._aiDifficulty() === 'master') {
+            return this._executePolicyTurn(player, MASTER_NEURAL_POLICY);
+        }
 
         const discardTop = this.discard_pile[this.discard_pile.length - 1];
         let pickFromDiscard = false;
@@ -768,8 +904,7 @@ export class RummyGameLogic {
 
     // Turn for an AI driven by player.aiPolicy = { decideDraw(game, player, top) -> 'discard'|'stock',
     // chooseDiscard(game, player, cards14, drawnCard, source) -> card }. Declares whenever it can.
-    _executePolicyTurn(player) {
-        const policy = player.aiPolicy;
+    _executePolicyTurn(player, policy) {
         const top = this.discard_pile[this.discard_pile.length - 1];
         let source = 'stock';
         if (top && (this.isJoker(top, player) || policy.decideDraw(this, player, top) === 'discard')) source = 'discard';
