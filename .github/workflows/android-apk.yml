@@ -41,6 +41,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle   # keep downloaded libraries between builds (avoids Maven Central rate limits)
 
       - name: Install
         run: npm ci
@@ -67,7 +68,9 @@ jobs:
           export ANDROID_KEY_ALIAS="$KEY_ALIAS"
           export ANDROID_KEY_PASSWORD="$KEYSTORE_PASSWORD"
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease bundleRelease -PappVersionCode="$VERSION_CODE" -PappVersionName="$APP_VERSION"
+          # Retry once: Maven Central sometimes answers "429 Too Many Requests".
+          ./gradlew --no-daemon assembleRelease bundleRelease -PappVersionCode="$VERSION_CODE" -PappVersionName="$APP_VERSION" \
+            || { echo "Build failed, retrying in 60 s..."; sleep 60; ./gradlew --no-daemon assembleRelease bundleRelease -PappVersionCode="$VERSION_CODE" -PappVersionName="$APP_VERSION"; }
           rm -f "$RUNNER_TEMP/release.keystore"
 
       - name: Verify signature
