@@ -120,7 +120,7 @@
         const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
             || location.protocol === 'app:';
         if ('serviceWorker' in navigator && !isNativeApp) {
-            const swVersion = 'v13';
+            const swVersion = 'v14';
             const basePath = window.location.pathname.split('/').slice(0, -1).join('/') + '/';
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register(`${basePath}sw.js?v=${swVersion}`);

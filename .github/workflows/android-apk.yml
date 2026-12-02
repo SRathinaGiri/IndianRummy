@@ -68,7 +68,17 @@ jobs:
           export ANDROID_KEY_ALIAS="$KEY_ALIAS"
           export ANDROID_KEY_PASSWORD="$KEYSTORE_PASSWORD"
           chmod +x gradlew
-          # Retry once: Maven Central sometimes answers "429 Too Many Requests".
+          # Maven Central throttles GitHub runners ("429 Too Many Requests"), so look in
+          # Google's mirror of Maven Central first; mavenCentral() stays as the fallback.
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/central-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          allprojects {
+              buildscript { repositories { maven { url mirror } } }
+              repositories { maven { url mirror } }
+          }
+          EOF
+          # Retry once more in case a 429 still gets through.
           ./gradlew --no-daemon assembleRelease bundleRelease -PappVersionCode="$VERSION_CODE" -PappVersionName="$APP_VERSION" \
             || { echo "Build failed, retrying in 60 s..."; sleep 60; ./gradlew --no-daemon assembleRelease bundleRelease -PappVersionCode="$VERSION_CODE" -PappVersionName="$APP_VERSION"; }
           rm -f "$RUNNER_TEMP/release.keystore"
