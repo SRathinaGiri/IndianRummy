@@ -55,7 +55,7 @@
             <button id="start-game-btn" class="home-btn primary" type="button">Start Game</button>
         </div>
         <button id="install-btn" style="display:none;">Install in Local Device</button>
-        <p style="margin-top: 20px; font-size: 14px;">Developed by S. Rathinagiri, in collaboration with Google Gemini</p>
+        <p style="margin-top: 20px; font-size: 14px;">Developed by S. Rathinagiri</p>
     </div>
 
 
@@ -142,7 +142,7 @@
         const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
             || location.protocol === 'app:';
         if ('serviceWorker' in navigator && !isNativeApp) {
-            const swVersion = 'v17';
+            const swVersion = 'v18';
             const basePath = window.location.pathname.split('/').slice(0, -1).join('/') + '/';
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register(`${basePath}sw.js?v=${swVersion}`);
