@@ -1310,3 +1310,5 @@ export class RummyGameLogic {
         this.turn_state = 'DRAW';
     }
 }
+
+export { Card, Deck }; // for save-deal.js

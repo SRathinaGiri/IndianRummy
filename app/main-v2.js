@@ -4,6 +4,7 @@ import * as UI from './ui.js';
 import { RummyGameLogic, Player } from './rummy-logic.js';
 import * as Coins from './coins.js';
 import { playCoinShower, celebrateTitle } from './coin-fx.js';
+import { saveDeal, loadDeal, clearDeal } from './save-deal.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     const App = {
@@ -56,8 +57,11 @@ document.addEventListener('DOMContentLoaded', () => {
             this.Elements = UI.initializeUI(this);
             this.loadPersistedSettings();
             this.updateHomePurse();
-            this.maybeTriggerAutoStart();
             this.setupPointerInput();
+            if (!this.resumeSavedDeal()) this.maybeTriggerAutoStart();
+            // Save the deal whenever the app is hidden or closed.
+            document.addEventListener('visibilitychange', () => { if (document.hidden) this.persistDeal(); });
+            window.addEventListener('pagehide', () => this.persistDeal());
 
             // Service worker registration handled in index.html
         },
@@ -418,6 +422,64 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         },
 
+        // --- Deal in progress: saved so that closing the app cannot be used to get a fresh hand ---
+        // `extra` lets a caller save the state a moment ahead of an animation (cards already in hands).
+        persistDeal(extra = null) {
+            const g = this.game;
+            if (!g || g.turn_state === 'ROUND_OVER' || !this.humanPlayer) return;
+            const undo = [];
+            if (extra && extra.hands) {
+                extra.hands.forEach((cards, i) => { const p = g.players[i]; undo.push([p, p.hand]); p.hand = [...p.hand, ...cards]; });
+            }
+            const prevState = g.turn_state;
+            if (extra && extra.turnState) g.turn_state = extra.turnState;
+            else if (this.isAnimating && !extra) { if (undo.length) undo.forEach(([p, h]) => { p.hand = h; }); return; }
+            saveDeal({
+                game: g,
+                controller: {
+                    pickedFromDiscardThisTurn: this.pickedFromDiscardThisTurn || null,
+                    pendingAiDeclaration: this.pendingAiDeclaration || null,
+                    settings: this.lastSettings || null
+                }
+            });
+            g.turn_state = prevState;
+            undo.forEach(([p, h]) => { p.hand = h; });
+        },
+
+        // Called at start-up: if a deal was in progress, go straight back into it.
+        resumeSavedDeal() {
+            const saved = loadDeal();
+            if (!saved) return false;
+            const settings = this.normalizeSettings(saved.controller.settings || saved.game.settings);
+            this.applySettingsToDom(settings);
+            this.lastSettings = { ...settings };
+            this.fastMode = settings.fastMode;
+            this.resetStateForNewGame();
+            this.game = saved.game;
+            this.humanPlayer = this.game.players[0];
+            this.pickedFromDiscardThisTurn = saved.controller.pickedFromDiscardThisTurn || null;
+            this.pendingAiDeclaration = saved.controller.pendingAiDeclaration || null;
+            this.hasArchivedCurrentGame = false;
+            this.Elements.settingsScreen.style.display = 'none';
+            this.Elements.scoreboardScreen.style.display = 'none';
+            this.Elements.showdownScreen.style.display = 'none';
+            this.Elements.gameContainer.style.display = 'block';
+            this.Elements.debugArea.style.display = this.game.settings.debugMode ? 'block' : 'none';
+            document.body.classList.add('in-game');
+            this.fitCanvas();
+            this.syncScoresFromLedger();
+            this.gameLoop();
+            if (this.pendingAiDeclaration) {
+                this.setMessage(`Welcome back. ${this.pendingAiDeclaration.winnerName} has declared: arrange your cards and press Show.`, 4000);
+            } else if (this.game.players[this.game.current_player_index].isAi) {
+                this.setMessage('Welcome back: continuing your deal.', 2000);
+                this.checkAiTurn();
+            } else {
+                this.setMessage(`Welcome back: continuing your deal. Your turn to ${this.game.turn_state === 'DRAW' ? 'draw' : 'discard'}.`, 3500);
+            }
+            return true;
+        },
+
         // --- Gold-coin ledger ---
         syncScoresFromLedger() {
             this.ledger = Coins.loadLedger();
@@ -433,6 +495,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const coinsBefore = names.map(n => Coins.getRecord(this.ledger, n).coins);
             const { titleUps } = Coins.recordDeal(this.ledger, names, result);
             Coins.saveLedger(this.ledger);
+            clearDeal();
             this.coinsBeforeDeal = coinsBefore;
             this.game.scores = names.map(n => this.ledger.players[n].coins);
             this.lastTitleUps = titleUps;
@@ -452,6 +515,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // --- Game Loop ---
         gameLoop() {
             if (!this.game) return;
+            const now = performance.now();
+            if (!this.isAnimating && now - (this.lastDealSave || 0) > 400) {
+                this.lastDealSave = now;
+                this.persistDeal();
+            }
             Drawing.drawGame(this);
             UI.updateButtons(this);
             UI.updateDebugView(this);
@@ -535,6 +603,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (card) dealtCards[p_idx].push(card);
                 }
             }
+            this.persistDeal({ hands: dealtCards, turnState: 'DRAW' });
 
             if (this.fastMode) {
                 for (let p_idx = 0; p_idx < this.game.players.length; p_idx++) {
@@ -914,11 +983,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         return;
                     }
                     if (reshuffled) this.playSound('shuffle');
+                    this.persistDeal({ hands: [[card]], turnState: 'ACTION' });
                     this.drawCardAndAnimate(card, stockPileRect, true);
                 } else if (mouse.x >= discardPileRect.x && mouse.x <= discardPileRect.x + discardPileRect.width && mouse.y >= discardPileRect.y && mouse.y <= discardPileRect.y + discardPileRect.height) {
                     const card = this.game.takeFromDiscard();
                     if (!card) return;
                     this.pickedFromDiscardThisTurn = card;
+                    this.persistDeal({ hands: [[card]], turnState: 'ACTION' });
                     this.drawCardAndAnimate(card, discardPileRect, false);
                 }
             } else if (this.game.turn_state === 'ACTION') {
