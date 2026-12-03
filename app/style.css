@@ -71,20 +71,25 @@ button:hover {
     margin-right: 20px;
 }
 
-#start-game-btn {
-    font-size: 20px;
-    padding: 10px 30px;
-    margin-top: 20px;
-    background-color: #C00000;
-    color: white;
+/* Home page: three buttons of one size and shape; Start Game is the red one. */
+.home-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 18px; }
+#settings-screen .home-btn {
+    flex: 1 1 0;
+    min-width: 150px;
+    max-width: 220px;
+    margin: 0;
+    font: bold 19px Tahoma, "Segoe UI", sans-serif;
+    padding: 11px 12px;
     border: 2px solid #FFD700;
-    border-radius: 5px;
+    border-radius: 8px;
+    background-color: #00450A;
+    color: #FFD700;
     cursor: pointer;
-    font-weight: bold;
+    white-space: nowrap;
 }
-#start-game-btn:hover {
-    background-color: #E03030;
-}
+#settings-screen .home-btn:hover { background-color: #006414; }
+#settings-screen .home-btn.primary { background-color: #C00000; color: #fff; }
+#settings-screen .home-btn.primary:hover { background-color: #E03030; }
 
 #scoreboard-screen, #showdown-screen {
     background-color: #005000;

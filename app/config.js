@@ -1,5 +1,5 @@
 // config.js - Game Configuration and Constants
-export const APP_VERSION = 'v2.5.1'; // read by the Android/Windows build workflows
+export const APP_VERSION = 'v2.5.2'; // read by the Android/Windows build workflows
 export const SCREEN_WIDTH = 800;
 export const SCREEN_HEIGHT = 310;   // Reduced height to make space for Learner Mode
 export const CARD_WIDTH = 69;

@@ -49,13 +49,12 @@
             <label for="fast-mode">Fast Mode (No Animations/Sound):</label>
             <input type="checkbox" id="fast-mode" checked>
         </div>
-        <a href="how-to-play.html" style="color: #FFD700; margin-top: 15px; display: inline-block;">How to Play</a>
-        <br>
+        <div class="home-actions">
+            <button id="how-to-play-btn" class="home-btn" type="button">How to Play</button>
+            <button id="show-stats-btn" class="home-btn" type="button">Statistics</button>
+            <button id="start-game-btn" class="home-btn primary" type="button">Start Game</button>
+        </div>
         <button id="install-btn" style="display:none;">Install in Local Device</button>
-        <br>
-        <button id="show-stats-btn">Show Statistics</button>
-        <br>
-        <button id="start-game-btn">Start Game</button>
         <p style="margin-top: 20px; font-size: 14px;">Developed by S. Rathinagiri, in collaboration with Google Gemini</p>
     </div>
 
@@ -143,7 +142,7 @@
         const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
             || location.protocol === 'app:';
         if ('serviceWorker' in navigator && !isNativeApp) {
-            const swVersion = 'v16';
+            const swVersion = 'v17';
             const basePath = window.location.pathname.split('/').slice(0, -1).join('/') + '/';
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register(`${basePath}sw.js?v=${swVersion}`);

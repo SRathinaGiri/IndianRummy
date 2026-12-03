@@ -39,6 +39,9 @@ export function initializeUI(App) {
             App.startGame();
         }
     });
+    document.getElementById('how-to-play-btn').addEventListener('click', () => {
+        window.location.href = 'how-to-play.html';
+    });
     Elements.showStatsBtn.addEventListener('click', () => {
         window.location.href = 'dashboard.html';
     });
