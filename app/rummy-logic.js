@@ -1016,6 +1016,51 @@ export class RummyGameLogic {
     }
 
     // Returns { discard, melds } if throwing some card leaves a valid 13-card declaration.
+    // AI Assist: how the AI would arrange this player's cards, and (holding 14 cards) what it would throw.
+    // Nothing is changed on the player. `forbiddenCard` is a card just taken from the discard pile.
+    // Returns { cards, mine: {melds, hand, points}, ai: {melds, hand, points}, discard, declare, after }.
+    adviseHand(player, forbiddenCard = null) {
+        const cards = [...player.melds.flat(), ...player.hand];
+        const snapshot = (melds, hand) => {
+            const t = new Player('assist', true);
+            t.hasSeenJoker = player.hasSeenJoker;
+            t.melds = melds; t.hand = hand;
+            return { melds, hand, points: this.computeHandPoints(t) };
+        };
+        const mine = snapshot(player.melds.map(m => [...m]), [...player.hand]);
+        const best = new Player('assist', true);
+        best.hasSeenJoker = player.hasSeenJoker;
+        best.arranger = 'best';
+        best.hand = [...cards];
+        this.autoMeld(best);
+        let ai = snapshot(best.melds, best.hand);
+        let discard = null, declare = false, after = null;
+        if (cards.length === 14) {
+            const win = this._findWinningDiscard(cards, player, forbiddenCard);
+            if (win) {
+                declare = true;
+                discard = win.discard;
+                ai = snapshot(win.melds, [win.discard]);
+                after = 0;
+            } else {
+                const source = forbiddenCard ? 'discard' : 'stock';
+                discard = MASTER_NEURAL_POLICY.chooseDiscard(this, player, cards, forbiddenCard || player.lastDrawnCard || null, source);
+                if (!cards.includes(discard) || discard === forbiddenCard) discard = null;
+                if (discard) {
+                    const rest = new Player('assist', true);
+                    rest.hasSeenJoker = player.hasSeenJoker;
+                    rest.arranger = 'best';
+                    rest.hand = cards.filter(c => c !== discard);
+                    this.autoMeld(rest);
+                    after = this.computeHandPoints(rest);
+                    // Show the 13 kept cards arranged, with the card to throw at the end.
+                    ai = snapshot(rest.melds, [...rest.hand, discard]);
+                }
+            }
+        }
+        return { cards, mine, ai, discard, declare, after };
+    }
+
     _findWinningDiscard(cards, player, forbiddenCard = null) {
         const tried = new Set();
         for (const candidate of cards) {

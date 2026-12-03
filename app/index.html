@@ -87,7 +87,7 @@
         <canvas id="gameCanvas" width="1280" height="800"></canvas>
         <div class="controls">
             <button id="sortButton">Sort</button>
-            <button id="autoButton" title="Arrange your cards into groups automatically">Auto</button>
+            <button id="autoButton" title="AI Assist: compare your arrangement with the AI's">Assist</button>
             <button id="meldButton">Group</button>
             <button id="revealJokerButton">Reveal Joker</button>
             <button id="discardButton">Discard</button>
@@ -101,6 +101,24 @@
             <div class="confirm-actions">
                 <button id="confirm-declare-no">Cancel</button>
                 <button id="confirm-declare-yes">Declare</button>
+            </div>
+        </div>
+    </div>
+    <div id="assist-panel" class="confirm-overlay" style="display: none;">
+        <div class="confirm-box assist-box">
+            <h3>🤖 AI Assist</h3>
+            <div class="assist-row">
+                <div class="assist-label">Your cards now <span id="assist-mine-points" class="assist-points"></span></div>
+                <div id="assist-mine" class="assist-cards"></div>
+            </div>
+            <div class="assist-row">
+                <div class="assist-label">AI's way <span id="assist-ai-points" class="assist-points"></span></div>
+                <div id="assist-ai" class="assist-cards"></div>
+            </div>
+            <p id="assist-note"></p>
+            <div class="confirm-actions">
+                <button id="assist-keep">Keep mine</button>
+                <button id="assist-use">Use AI's way</button>
             </div>
         </div>
     </div>
@@ -125,7 +143,7 @@
         const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
             || location.protocol === 'app:';
         if ('serviceWorker' in navigator && !isNativeApp) {
-            const swVersion = 'v15';
+            const swVersion = 'v16';
             const basePath = window.location.pathname.split('/').slice(0, -1).join('/') + '/';
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register(`${basePath}sw.js?v=${swVersion}`);

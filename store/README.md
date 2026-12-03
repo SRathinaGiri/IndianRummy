@@ -35,7 +35,7 @@ Classic 13-card Indian Rummy, played against three computer opponents — Arjun,
 HOW IT PLAYS
 • Three decks with printed jokers, plus a wild joker for every deal.
 • Form a pure sequence, a second sequence and sets, then declare.
-• Drag cards to arrange them, or tap Auto to group them in one go.
+• Drag cards to arrange them, or tap Assist to compare your grouping with the AI's.
 • Hidden-joker rule available: the wild joker is revealed only after your first pure sequence.
 
 GOLD COINS AND TITLES

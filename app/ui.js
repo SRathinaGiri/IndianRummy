@@ -45,7 +45,9 @@ export function initializeUI(App) {
     Elements.nextRoundBtn.addEventListener('click', () => App.handleNextRound());
     Elements.scoreboardHomeBtn.addEventListener('click', () => App.handleScoreboardHome());
     Elements.sortButton.addEventListener('click', () => App.handleSort());
-    Elements.autoButton.addEventListener('click', () => App.handleAutoArrange());
+    Elements.autoButton.addEventListener('click', () => App.openAssist());
+    document.getElementById('assist-keep').addEventListener('click', () => App.closeAssist(false));
+    document.getElementById('assist-use').addEventListener('click', () => App.closeAssist(true));
     Elements.meldButton.addEventListener('click', () => App.handleMeld());
     Elements.discardButton.addEventListener('click', () => App.handleDiscard());
     Elements.declareButton.addEventListener('click', () => App.handleDeclare());

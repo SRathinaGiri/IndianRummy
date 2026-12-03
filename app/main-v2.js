@@ -247,6 +247,63 @@ document.addEventListener('DOMContentLoaded', () => {
             this.setMessage(n ? `Arranged into ${n} group${n > 1 ? 's' : ''}.` : 'No groups found yet.', 1800);
         },
 
+        // AI Assist: show the player's arrangement next to the AI's, with points, and let them choose.
+        openAssist() {
+            if (!this.game || !this.humanPlayer || this.isAnimating || this.game.turn_state === 'ROUND_OVER' || this.assistOpen) return;
+            this.playSound('click');
+            const player = this.humanPlayer;
+            const forbidden = this.pickedFromDiscardThisTurn ? player.hand.concat(player.melds.flat())
+                .find(c => c.rank === this.pickedFromDiscardThisTurn.rank && c.suit === this.pickedFromDiscardThisTurn.suit) : null;
+            const advice = this.game.adviseHand(player, forbidden);
+            this.assistAdvice = advice;
+            const g = this.game;
+            const cardHtml = (c, extra = '') => {
+                const red = c.suit === 'Hearts' || c.suit === 'Diamonds';
+                const wild = g.isJoker(c, player) && c.rank !== 'JOKER';
+                return `<span class="mc${red ? ' red' : ''}${wild ? ' wild' : ''}${extra}">${c.toString()}</span>`;
+            };
+            const render = (arr, throwCard) => {
+                const groups = arr.melds.map(m => `<span class="assist-group${g.isPureSequence(m, player) ? ' pure' : ''}">${m.map(c => cardHtml(c)).join('')}</span>`);
+                const loose = arr.hand.filter(c => c !== throwCard);
+                if (loose.length) groups.push(`<span class="assist-group loose">${loose.map(c => cardHtml(c)).join('')}</span>`);
+                if (throwCard) groups.push(`<span>throw ➜ ${cardHtml(throwCard, ' throw')}</span>`);
+                return groups.join('');
+            };
+            document.getElementById('assist-mine').innerHTML = render(advice.mine, null);
+            document.getElementById('assist-ai').innerHTML = render(advice.ai, advice.discard);
+            document.getElementById('assist-mine-points').textContent = `${advice.mine.points} points`;
+            document.getElementById('assist-ai-points').textContent = advice.declare ? 'ready to declare!'
+                : advice.after !== null ? `${advice.ai.points} points now, ${advice.after} after the throw` : `${advice.ai.points} points`;
+            const gain = advice.mine.points - advice.ai.points;
+            let note;
+            if (advice.declare) note = `🎉 You can declare: throw ${advice.discard.toString()} and press Declare.`;
+            else if (gain > 0) note = `The AI's grouping leaves ${gain} fewer points.`;
+            else note = 'Your grouping is already as good as the AI\'s.';
+            if (!advice.declare && advice.discard) note += ` The AI would throw ${advice.discard.toString()}.`;
+            if (this.pendingAiDeclaration) note += ' Arrange your cards to cut the points you hand over.';
+            document.getElementById('assist-note').textContent = note;
+            document.getElementById('assist-panel').style.display = 'flex';
+            this.assistOpen = true;
+        },
+
+        closeAssist(useAi) {
+            document.getElementById('assist-panel').style.display = 'none';
+            this.assistOpen = false;
+            const advice = this.assistAdvice;
+            this.assistAdvice = null;
+            if (!useAi || !advice || !this.game || this.game.turn_state === 'ROUND_OVER') return;
+            const player = this.humanPlayer;
+            // Only apply if the cards have not changed since the panel opened.
+            const now = [...player.melds.flat(), ...player.hand];
+            if (now.length !== advice.cards.length || now.some(c => !advice.cards.includes(c))) return;
+            this.playSound('meld');
+            player.melds = advice.ai.melds.map(m => [...m]);
+            player.hand = advice.ai.hand.filter(c => c !== advice.discard);
+            if (advice.discard) player.hand.push(advice.discard);
+            player.selectedIndices = advice.discard ? [player.hand.length - 1] : [];
+            this.setMessage(advice.declare ? 'Ready: press Declare.' : advice.discard ? 'The AI\'s throw is selected: Discard it, or pick another card.' : 'Arranged the AI\'s way.', 2500);
+        },
+
         loadAssets() {
             this.assets.cardSpritesheet.src = 'cards.png';
             this.assets.jokerImage.src = 'joker.png';
