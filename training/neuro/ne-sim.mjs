@@ -11,7 +11,10 @@ export function playDealNE({ seed, seats, params, maxTurns = 400 }) {
         game.players.forEach((p, i) => {
             p.isAi = true;
             p.aiWeights = MASTER_AI_WEIGHTS;
-            if (seats[i] === 'ne') p.aiPolicy = new NeuroPolicy(params);
+            if (seats[i] === 'ne') {
+                p.aiPolicy = new NeuroPolicy(params);
+                if (process.env.NE_ARRANGER) p.aiPolicy.arranger = process.env.NE_ARRANGER; // e.g. 'best' (eval-arranger.mjs)
+            }
         });
         for (let k = 0; k < 13; k++) game.players.forEach(p => p.addCards([game.deck.deal()]));
         game.turn_state = 'DRAW';

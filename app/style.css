@@ -123,7 +123,7 @@ button:hover {
     gap: 20px;
 }
 
-#next-round-btn, #continue-to-scoreboard-btn, #scoreboard-home-btn {
+#next-round-btn, #continue-to-scoreboard-btn, #scoreboard-home-btn, #showdown-next-btn, #showdown-home-btn {
     font-size: 20px;
     padding: 10px 30px;
     margin-top: 20px;
@@ -134,7 +134,7 @@ button:hover {
     cursor: pointer;
     font-weight: bold;
 }
-#next-round-btn:hover, #continue-to-scoreboard-btn:hover, #scoreboard-home-btn:hover {
+#next-round-btn:hover, #continue-to-scoreboard-btn:hover, #scoreboard-home-btn:hover, #showdown-next-btn:hover, #showdown-home-btn:hover {
     background-color: #E03030;
 }
 
@@ -365,6 +365,17 @@ button:disabled {
     .coin-chip { min-width: 100px; padding: 6px 8px; }
     .chip-coins { font-size: 18px; }
 }
+
+/* Showdown: all players' coins in one row, then the three choices, then the cards. */
+#showdown-screen .coin-strip { flex-wrap: nowrap; gap: 10px; margin: 6px 0 4px; }
+#showdown-screen .coin-chip { flex: 1 1 0; min-width: 0; max-width: 200px; padding: 6px 8px; }
+#showdown-screen .chip-name { font-size: 15px; }
+#showdown-screen .chip-title { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#showdown-screen .chip-coins { font-size: 19px; }
+#showdown-screen .chip-gain { font-size: 13px; min-height: 15px; }
+.showdown-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.showdown-actions button { margin-top: 10px !important; padding: 8px 22px !important; font-size: 18px !important; }
+.showdown-hint { font-size: 13px; opacity: 0.75; margin: 8px 0 0; }
 
 /* ---------- Phones and small screens ---------- */
 #gameCanvas { touch-action: none; display: block; margin: 0 auto; }

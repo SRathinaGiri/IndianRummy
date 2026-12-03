@@ -74,8 +74,13 @@
     <div id="showdown-screen" style="display: none;">
         <h2 id="showdown-title"></h2>
         <div id="coin-strip" class="coin-strip"></div>
+        <div class="showdown-actions">
+            <button id="showdown-next-btn">Next Deal</button>
+            <button id="continue-to-scoreboard-btn">Statistics</button>
+            <button id="showdown-home-btn">Home</button>
+        </div>
+        <p class="showdown-hint">Scroll down to see everyone's cards.</p>
         <div id="showdown-content"></div>
-        <button id="continue-to-scoreboard-btn">Continue</button>
     </div>    
 
     <div id="game-container" style="display: none;">
@@ -120,7 +125,7 @@
         const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
             || location.protocol === 'app:';
         if ('serviceWorker' in navigator && !isNativeApp) {
-            const swVersion = 'v14';
+            const swVersion = 'v15';
             const basePath = window.location.pathname.split('/').slice(0, -1).join('/') + '/';
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register(`${basePath}sw.js?v=${swVersion}`);

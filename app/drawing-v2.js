@@ -183,7 +183,10 @@ export function drawGame(App) {
 
     let currentMeldX = playAreaStartX;
     humanPlayer.melds.forEach((meld, meldIndex) => {
-        meld.forEach((card, cardIndex) => drawCard(ctx, card, currentMeldX + cardIndex * C.CARD_OVERLAP, handAndMeldY, assets));
+        meld.forEach((card, cardIndex) => {
+            if (App.drag && card === App.drag.card) return; // drawn under the finger
+            drawCard(ctx, card, currentMeldX + cardIndex * C.CARD_OVERLAP, handAndMeldY, assets);
+        });
         const meldWidth = (meld.length * C.CARD_OVERLAP + C.CARD_WIDTH - C.CARD_OVERLAP);
         const btnX = currentMeldX + (meldWidth / 2) - (C.UNGROUP_BTN_WIDTH / 2);
         const btnY = handAndMeldY - C.UNGROUP_BTN_HEIGHT - 5;

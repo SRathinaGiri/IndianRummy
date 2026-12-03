@@ -72,5 +72,30 @@ check(!!s.takeFromStock() && s.discard_pile[0] === top && s.stock_pile.length ==
     check(!gg.hasGoldenRummy({ melds: [jk] }), 'three printed jokers are not a Golden Rummy');
 }
 
+{
+    // Auto arrange: the exact arranger never leaves more points than the greedy one, and uses a joker for a new sequence.
+    let worse = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+        let a = seed; const rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        const real = Math.random; Math.random = rnd;
+        const ga = new RummyGameLogic(['a', 'b'], { hiddenJoker: false });
+        Math.random = real;
+        const pa = ga.players[0]; pa.hasSeenJoker = true;
+        const cards = []; for (let k = 0; k < 14; k++) cards.push(ga.deck.deal());
+        pa.hand = [...cards]; pa.melds = []; pa.arranger = 'greedy'; ga.autoMeld(pa); const pg = ga.computeHandPoints(pa);
+        pa.hand = [...cards]; pa.melds = []; pa.arranger = 'best'; ga.autoMeld(pa); const pb = ga.computeHandPoints(pa);
+        if (pb > pg) worse++;
+    }
+    check(worse === 0, 'exact arranger never leaves more points than the greedy one (200 hands)');
+    const ga = new RummyGameLogic(['a'], { hiddenJoker: false });
+    ga.wild_joker = C('2', 'Clubs');
+    const pa = ga.players[0]; pa.hasSeenJoker = true;
+    pa.melds = [[C('5','Hearts'), C('6','Hearts'), C('7','Hearts')], [C('K','Spades'), C('K','Hearts'), C('K','Clubs')]];
+    pa.hand = [C('J','Diamonds'), C('Q','Diamonds'), C('2','Spades'), C('9','Spades'), C('4','Clubs'), C('3','Diamonds'), C('8','Clubs')];
+    ga.autoMeld(pa);
+    const seqs = pa.melds.filter(m => ga._validateRun(m, pa)).length;
+    check(seqs === 2 && ga.computeHandPoints(pa) === 24, 'auto arrange uses the joker for a second sequence (J Q + joker)');
+}
+
 if (failed) { console.error(`${failed} test(s) failed`); process.exit(1); }
 console.log('All tests passed');

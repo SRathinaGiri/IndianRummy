@@ -479,9 +479,16 @@ export class RummyGameLogic {
     // The new autoMeld function, as designed by you.
     // autoMeld is a pure function of (card ranks/suits in order, joker visibility, wild rank),
     // so its result is cached by that key and replayed onto the actual card objects.
+    // Which arranger groups a hand: 'best' (exact search for the fewest points) or 'greedy' (the original one).
+    // The player's own choice wins, then the choice of the AI whose turn is being played, then 'best'.
+    _arrangerFor(player) {
+        return (player && player.arranger) || this._turnArranger || 'best';
+    }
+
     autoMeld(player) {
         const hand = [...player.hand, ...player.melds.flat()];
-        const key = `${player.hasSeenJoker ? 1 : 0}${this.wild_joker ? this.wild_joker.rank : '-'}|` + hand.map(c => c.rank + c.suit[0]).join(',');
+        const arranger = this._arrangerFor(player);
+        const key = `${arranger[0]}${player.hasSeenJoker ? 1 : 0}${this.wild_joker ? this.wild_joker.rank : '-'}|` + hand.map(c => c.rank + c.suit[0]).join(',');
         const cache = RummyGameLogic._autoMeldCache;
         const hit = cache.get(key);
         if (hit) {
@@ -489,10 +496,65 @@ export class RummyGameLogic {
             player.hand = hit.rest.map(i => hand[i]);
             return;
         }
-        this._autoMeldUncached(player);
+        if (arranger === 'greedy') this._autoMeldUncached(player);
+        else this._autoMeldBest(player);
         const pos = new Map(hand.map((c, i) => [c, i]));
         if (cache.size >= RummyGameLogic.AUTOMELD_CACHE_LIMIT) cache.clear();
         cache.set(key, { melds: player.melds.map(m => m.map(c => pos.get(c))), rest: player.hand.map(c => pos.get(c)) });
+    }
+
+    // Exact arrangement: of all ways to group the cards into valid melds, keep the one that leaves the
+    // fewest points (as computeHandPoints counts them). Ties go to the hand closest to a declaration:
+    // a pure sequence, then a second sequence, then more cards grouped, then more pure sequences.
+    // Each card is either left loose or put in one meld whose lowest card it is, so every grouping is
+    // visited exactly once.
+    _autoMeldBest(player) {
+        const cards = [...player.hand, ...player.melds.flat()];
+        const n = cards.length;
+        const pos = new Map(cards.map((c, i) => [c, i]));
+        const value = cards.map(c => (this.isJoker(c, player) ? 0 : c.getPoints()));
+        const { runs, sets } = this._getAllPossibleMelds(cards, player);
+        const byLow = Array.from({ length: n }, () => []);
+        const addMeld = (meld, isRun) => {
+            let mask = 0, low = n, pts = 0;
+            for (const c of meld) { const i = pos.get(c); mask |= 1 << i; if (i < low) low = i; pts += value[i]; }
+            byLow[low].push({ meld, mask, pts, size: meld.length, isRun, isPure: isRun && this.isPureSequence(meld, player) });
+        };
+        runs.forEach(m => addMeld(m, true));
+        sets.forEach(m => addMeld(m, false));
+
+        let best = null, bestKey = null;
+        const chosen = [];
+        const better = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
+        const leaf = (loosePts) => {
+            let pure = 0, runCount = 0, grouped = 0, setPts = 0, meldPts = 0;
+            for (const m of chosen) {
+                grouped += m.size; meldPts += m.pts;
+                if (m.isRun) { runCount++; if (m.isPure) pure++; } else setPts += m.pts;
+            }
+            let points = loosePts;
+            if (pure < 1) points += meldPts;
+            else if (runCount < 2) points += setPts;
+            const key = [points, -Math.min(pure, 1), -Math.min(runCount, 2), -grouped, -pure];
+            if (!bestKey || better(key, bestKey)) { bestKey = key; best = [...chosen]; }
+        };
+        const walk = (i, used, loosePts) => {
+            while (i < n && (used >> i) & 1) i++;
+            if (i >= n) { leaf(loosePts); return; }
+            const bit = 1 << i;
+            for (const m of byLow[i]) {
+                if (m.mask & used) continue;
+                chosen.push(m); walk(i + 1, used | m.mask, loosePts); chosen.pop();
+            }
+            walk(i + 1, used | bit, loosePts + value[i]);
+        };
+        walk(0, 0, 0);
+
+        const order = m => (m.isPure ? 0 : m.isRun ? 1 : 2);
+        best.sort((a, b) => order(a) - order(b));
+        const usedMask = best.reduce((acc, m) => acc | m.mask, 0);
+        player.melds = best.map(m => m.meld);
+        player.hand = cards.filter((c, i) => !((usedMask >> i) & 1));
     }
 
    _autoMeldUncached(player) {
@@ -805,8 +867,19 @@ export class RummyGameLogic {
         return bestCard || discardPool.sort((a,b) => b.getPoints() - a.getPoints())[0];
     }
 
+    // Weights or a policy may name the arranger the AI groups its cards with; otherwise AI_ARRANGER decides.
     executeAiTurn() {
         const player = this.players[this.current_player_index];
+        const policy = player.aiPolicy || (!player.aiWeights && !this.settings.aiWeights && this._aiDifficulty() === 'master' ? MASTER_NEURAL_POLICY : null);
+        this._turnArranger = (policy ? policy.arranger : this._weights(player).arranger) || RummyGameLogic.AI_ARRANGER || (this._isHardLike() ? 'best' : 'greedy');
+        try {
+            return this._executeAiTurnInner(player);
+        } finally {
+            this._turnArranger = null;
+        }
+    }
+
+    _executeAiTurnInner(player) {
 
         if (this.settings.hiddenJoker && player.canRevealJoker && !player.hasSeenJoker) {
             player.hasSeenJoker = true;
@@ -972,6 +1045,9 @@ export class RummyGameLogic {
     // every other player collects 80 coins instead.
     static _autoMeldCache = new Map();
     static AUTOMELD_CACHE_LIMIT = 20000; // the training kit raises this
+    // How computer players group their cards: null = by level (Hard and Master 'best', Easy and Medium 'greedy').
+    // The exact arranger is worth about +15 coins a deal to Master (training/eval-arranger.mjs).
+    static AI_ARRANGER = null;
     static WRONG_DECLARATION_PENALTY = 80;
     static MAX_POINTS_PER_LOSER = 80;
 

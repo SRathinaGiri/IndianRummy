@@ -53,6 +53,8 @@ export function initializeUI(App) {
     document.getElementById('confirm-declare-no').addEventListener('click', () => App.closeDeclareConfirm(false));
     Elements.revealJokerButton.addEventListener('click', () => App.handleRevealJoker());
     Elements.continueToScoreboardBtn.addEventListener('click', () => App.handleContinueToScoreboard());
+    document.getElementById('showdown-next-btn').addEventListener('click', () => App.handleShowdownNextDeal());
+    document.getElementById('showdown-home-btn').addEventListener('click', () => App.handleShowdownHome());
 
     return Elements;
 }

@@ -114,6 +114,18 @@ document.addEventListener('DOMContentLoaded', () => {
             return -1;
         },
 
+        // A card inside one of the human's groups: { meldIndex, card }, or null.
+        meldCardAt(p) {
+            const { meldRects } = this.handGeometry();
+            for (const r of meldRects) {
+                if (p.x < r.x || p.x > r.x + r.width || p.y < r.y || p.y > r.y + r.height) continue;
+                const meld = this.humanPlayer.melds[r.meldIndex];
+                const i = Math.max(0, Math.min(meld.length - 1, Math.floor((p.x - r.x) / C.CARD_OVERLAP)));
+                return { meldIndex: r.meldIndex, card: meld[i] };
+            }
+            return null;
+        },
+
         // Touch and mouse: a tap works as before; pressing a card and moving it drags it.
         // Drop on another place in the hand to reorder, on a group to add it, or on the discard pile to throw it.
         setupPointerInput() {
@@ -124,14 +136,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!this.game || !this.humanPlayer || this.isAnimating || this.game.turn_state === 'ROUND_OVER') { press = { tapOnly: true, e }; return; }
                 const p = this.toTable(e);
                 const index = this.handIndexAt(p);
-                press = { p, index, e, tapOnly: index < 0 };
-                if (index >= 0) this.canvas.setPointerCapture(e.pointerId);
+                const inMeld = index < 0 ? this.meldCardAt(p) : null;
+                press = { p, index, inMeld, e, tapOnly: index < 0 && !inMeld };
+                if (!press.tapOnly) this.canvas.setPointerCapture(e.pointerId);
             });
             this.canvas.addEventListener('pointermove', (e) => {
                 if (!press || press.tapOnly) return;
                 const p = this.toTable(e);
                 if (!this.drag && Math.hypot(p.x - press.p.x, p.y - press.p.y) > DRAG_START) {
-                    this.drag = { index: press.index, card: this.humanPlayer.hand[press.index], x: p.x, y: p.y, target: null };
+                    const card = press.inMeld ? press.inMeld.card : this.humanPlayer.hand[press.index];
+                    this.drag = { card, fromMeld: !!press.inMeld, x: p.x, y: p.y, target: null };
                 }
                 if (this.drag) {
                     this.drag.x = p.x; this.drag.y = p.y;
@@ -170,15 +184,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
         dropCard(drag, p) {
             const player = this.humanPlayer;
-            const from = player.hand.indexOf(drag.card);
-            if (from < 0) return;
             const target = this.dropTarget(p);
             if (!target) return;
+            if (drag.fromMeld) {
+                const mi = player.melds.findIndex(m => m.includes(drag.card));
+                if (mi < 0) return;
+                if (target.type === 'meld' && target.meldIndex === mi) return; // dropped back on its own group
+                if (target.type === 'discard' && !(this.canActNow() && !this.pendingAiDeclaration)) {
+                    this.setMessage('Wait for your turn to discard.', 2000);
+                    return;
+                }
+                // Lift the card out of its group; a group left with fewer than three cards goes back to the hand.
+                const meld = player.melds[mi];
+                meld.splice(meld.indexOf(drag.card), 1);
+                if (meld.length < 3) {
+                    player.hand.push(...meld);
+                    player.melds.splice(mi, 1);
+                    if (target.type === 'meld' && target.meldIndex > mi) target.meldIndex--;
+                }
+                player.hand.push(drag.card);
+                player.selectedIndices = [];
+            }
+            const from = player.hand.indexOf(drag.card);
+            if (from < 0) return;
             if (target.type === 'discard') {
                 const total = player.hand.length + player.melds.flat().length;
                 if (this.canActNow() && !this.pendingAiDeclaration && total === 14) {
                     player.selectedIndices = [from];
-                    this.handleDiscard();
+                    this.handleDiscard(true); // a drag is its own confirmation: no need to select first
                 } else {
                     this.setMessage(total === 14 ? 'Wait for your turn to discard.' : 'Draw a card first.', 2000);
                 }
@@ -653,8 +686,8 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         },
         
-        handleDiscard() {
-            if (this.Elements.discardButton.disabled || this.isAnimating) return;
+        handleDiscard(fromDrag = false) {
+            if ((!fromDrag && this.Elements.discardButton.disabled) || this.isAnimating) return;
             const player = this.humanPlayer;
             const selectedCardIndex = player.selectedIndices[0];
             const cardToDiscard = player.hand[selectedCardIndex];
@@ -1028,6 +1061,35 @@ document.addEventListener('DOMContentLoaded', () => {
                 muted: this.fastMode,
                 format: Coins.formatCoins
             });
+            // A new title is celebrated here, once the coins have landed (the Statistics screen only names it).
+            this.titlesCelebrated = false;
+            const ups = this.lastTitleUps || [];
+            if (ups.length) {
+                const fx = this.coinFx;
+                fx.done.then(() => {
+                    if (this.coinFx !== fx || this.Elements.showdownScreen.style.display === 'none') return;
+                    this.titlesCelebrated = true;
+                    ups.forEach(t => celebrateTitle(this.Elements.showdownScreen, t, !this.fastMode));
+                });
+            }
+        },
+
+        // Leave the showdown straight away: stop the coin animation and hide the screen.
+        closeShowdown() {
+            this.playSound('click');
+            if (this.coinFx) { this.coinFx.skip(); this.coinFx = null; }
+            this.Elements.showdownScreen.style.display = 'none';
+            this.Elements.showdownScreen.querySelectorAll('.title-celebration').forEach(o => o.remove());
+        },
+
+        handleShowdownNextDeal() {
+            this.closeShowdown();
+            this.handleNextRound();
+        },
+
+        handleShowdownHome() {
+            this.closeShowdown();
+            this.handleScoreboardHome();
         },
 
         handleNextRound() {
@@ -1061,9 +1123,7 @@ document.addEventListener('DOMContentLoaded', () => {
         },
 
         handleContinueToScoreboard() {
-            this.playSound('click');
-            if (this.coinFx) { this.coinFx.skip(); this.coinFx = null; }
-            this.Elements.showdownScreen.style.display = 'none';
+            this.closeShowdown();
             this.displayScoreboard();
         },
 
@@ -1089,8 +1149,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (this.lastTitleUps && this.lastTitleUps.length) {
                 gameWinnerText.textContent = this.lastTitleUps
                     .map(t => `${t.name === 'You' ? 'You are' : t.name + ' is'} now ${t.to.icon} ${t.to.name}!`).join('  ');
-                this.lastTitleUps.forEach(t => celebrateTitle(this.Elements.scoreboardScreen, t, !this.fastMode));
-                this.lastTitleUps = [];
+                if (!this.titlesCelebrated) this.lastTitleUps.forEach(t => celebrateTitle(this.Elements.scoreboardScreen, t, !this.fastMode));
+                this.titlesCelebrated = true;
             }
 
             // Leaderboard of the players at this table, richest first
