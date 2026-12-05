@@ -3,6 +3,9 @@
 //   node training/tune.mjs                 run until stopped (Ctrl+C); resumes from the last checkpoint
 //   node training/tune.mjs --hours 24      stop after 24 hours
 //   options: --pop 16 --seeds 240 --players 3 --threads 6 --bench-every 5 --bench-seeds 1500
+//   retune:  --from master --vs master --run stage1-v27 --sigma 0.2
+//            start from the shipped Master weights and keep only changes that beat Master itself
+//            (e.g. after a scoring change); results go to training/runs/<run>/.
 //
 // Every candidate set of weights plays "duplicate" deals against the shipped Hard AI: the same
 // shuffled cards are replayed with the candidate in each seat, so only skill differs.
@@ -13,7 +16,7 @@
 import { writeFileSync, readFileSync, existsSync, mkdirSync, appendFileSync, renameSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_AI_WEIGHTS, WEIGHT_KEYS, mulberry32 } from './sim.mjs';
+import { DEFAULT_AI_WEIGHTS, MASTER_AI_WEIGHTS, WEIGHT_KEYS, mulberry32 } from './sim.mjs';
 import { Pool, summarize, defaultThreads } from './pool.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a, i, arr) => a.startsWith('--') ? [a.slice(2), arr[i + 1]] : null).filter(Boolean));
@@ -26,10 +29,17 @@ const opt = {
     benchEvery: +(args['bench-every'] || 5),
     benchSeeds: +(args['bench-seeds'] || 1500),
     elite: 0.25,
+    from: args.from || 'hard',      // starting weights: 'hard' (shipped default) or 'master'
+    vs: args.vs || 'hard',          // opponent and yardstick: 'hard' or 'master'
+    run: args.run || 'stage1',
+    sigma: +(args.sigma || 0.35),
 };
+const PICK = { hard: DEFAULT_AI_WEIGHTS, master: MASTER_AI_WEIGHTS };
+const BASELINE = PICK[opt.vs];
+if (!BASELINE || !PICK[opt.from]) throw new Error('--from and --vs must be hard or master');
 
 const here = dirname(fileURLToPath(import.meta.url));
-const runDir = join(here, 'runs', 'stage1');
+const runDir = join(here, 'runs', opt.run);
 mkdirSync(runDir, { recursive: true });
 const statePath = join(runDir, 'state.json');
 const csvPath = join(runDir, 'progress.csv');
@@ -45,8 +55,13 @@ if (existsSync(statePath)) {
     state = JSON.parse(readFileSync(statePath, 'utf8'));
     console.log(`Resuming at generation ${state.generation + 1} (best benchmark edge so far: ${state.best ? state.best.edge.toFixed(2) : 'n/a'} coins/deal)`);
 } else {
-    state = { generation: 0, mean: new Array(D).fill(0), sigma: new Array(D).fill(0.35), rngSeed: 12345, best: null, startedAt: new Date().toISOString() };
+    // x is relative to the Hard defaults, so starting from Master means x = log(master / default)
+    const start = WEIGHT_KEYS.map(k => opt.from === 'master' ? Math.log(MASTER_AI_WEIGHTS[k] / DEFAULT_AI_WEIGHTS[k]) : 0);
+    state = { generation: 0, mean: start, sigma: new Array(D).fill(opt.sigma), rngSeed: 12345, best: null, startedAt: new Date().toISOString() };
+    // Starting from the yardstick itself: it scores 0 by definition, so only a real improvement is saved.
+    if (opt.from === opt.vs) state.best = { edge: 0, lo: 0, hi: 0, winPct: null, generation: 0, weights: toWeights(start) };
     writeFileSync(csvPath, 'generation,time,elapsed_min,elite_edge,mean_sigma,bench_edge,bench_lo,bench_hi,bench_win_pct,best_edge\n');
+    console.log(`Run '${opt.run}': start from ${opt.from}, measured against ${opt.vs}`);
     console.log(`Stage 1 tuner: ${D} weights, population ${opt.pop}, ${opt.seeds} seeds x ${opt.players} seats per candidate, ${opt.threads} threads`);
 }
 
@@ -84,7 +99,7 @@ while (!stopping && (Date.now() - started) / 3600000 < opt.hours) {
     const seeds = Array.from({ length: opt.seeds }, (_, i) => gen * 100000 + i);
     const scores = [];
     for (const x of xs) {
-        const r = await pool.match({ candidate: toWeights(x), baseline: DEFAULT_AI_WEIGHTS, seeds, players: opt.players, hiddenJoker: true });
+        const r = await pool.match({ candidate: toWeights(x), baseline: BASELINE, seeds, players: opt.players, hiddenJoker: true });
         scores.push(summarize(r.edges).mean);
     }
 
@@ -106,7 +121,7 @@ while (!stopping && (Date.now() - started) / 3600000 < opt.hours) {
     // 4. Every few generations, measure the current mean on the fixed benchmark.
     let bench = null;
     if (gen % opt.benchEvery === 0) {
-        const r = await pool.match({ candidate: toWeights(state.mean), baseline: DEFAULT_AI_WEIGHTS, seeds: BENCH_SEEDS, players: opt.players, hiddenJoker: true });
+        const r = await pool.match({ candidate: toWeights(state.mean), baseline: BASELINE, seeds: BENCH_SEEDS, players: opt.players, hiddenJoker: true });
         bench = { ...summarize(r.edges), winPct: 100 * r.wins / r.deals };
         if (!state.best || bench.mean > state.best.edge) {
             state.best = { edge: bench.mean, lo: bench.lo, hi: bench.hi, winPct: bench.winPct, generation: gen, weights: toWeights(state.mean) };
