@@ -112,7 +112,11 @@ function drawStatusText(App) {
     const totalPoints = game.computeHandPoints(humanPlayer);
     ctx.font = '16px Tahoma, Roboto, "Segoe UI", sans-serif';
     ctx.fillStyle = 'white';
-    ctx.fillText(`Hand Points: ${totalPoints}`, statusX, 170);
+    // Points, and the coins this hand would earn if someone else declared now (80 minus the points)
+    ctx.fillText(`Points: ${totalPoints}`, statusX, 170);
+    const pw = ctx.measureText(`Points: ${totalPoints}`).width;
+    ctx.fillStyle = '#FFD700';
+    ctx.fillText(` → 🪙 ${Math.max(0, 80 - totalPoints)}`, statusX + pw, 170);
 
     if (game.message.text) {
         // Banner between the piles and the hand, so it never hides the pile labels.
