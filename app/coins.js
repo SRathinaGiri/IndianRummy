@@ -1,9 +1,9 @@
 // coins.js - Persistent gold-coin ledger (shared by the game and the statistics dashboard)
 //
-// Rules (from the winner's perspective only - nobody ever loses coins):
-//   * A correct declaration: the winner collects every other player's deadwood points as coins
-//     (max 80 per player), doubled for a joker-free declaration.
-//   * A wrong declaration: every other player collects 80 coins; the declarer gets nothing.
+// Rules (v2.7, every player earns from their own hand - nobody ever loses coins):
+//   * The winner earns 80 + 20 bonus = 100, doubled (200) for a joker-free declaration.
+//   * Everyone else earns 80 minus their own card points (0 to 80).
+//   * A wrong declaration: the declarer earns nothing (counted as 80 points); the others earn 80 - points.
 // Coins, wins and records persist across sessions; every deal is independent (no fixed games).
 
 const STORAGE_KEY = 'rummyCoinLedger';
@@ -49,7 +49,9 @@ function emptyRecord() {
         lastDeal: 0,         // coins collected in the most recent deal
         wrongDeclarations: 0,
         goldenRummies: 0,    // wins declared with a Golden Rummy (same card from all three decks)
-        bonusCoins: 0        // coins collected from others' wrong declarations
+        bonusCoins: 0,       // coins collected in deals where someone else declared wrongly
+        pointsTotal: 0,      // card points over the deals counted below (lower is better)
+        pointsDeals: 0       // deals counted in pointsTotal (from v2.7, when every player started earning)
     };
 }
 
@@ -93,6 +95,11 @@ export function saveLedger(ledger) {
     try { store.setItem(STORAGE_KEY, JSON.stringify(ledger)); } catch (e) { console.error('Could not save coins', e); }
 }
 
+/** Average card points per deal, one decimal, or '–' before any deal is counted. Lower is better. */
+export function averagePoints(rec) {
+    return rec.pointsDeals ? (rec.pointsTotal / rec.pointsDeals).toFixed(1) : '–';
+}
+
 export function getRecord(ledger, name) {
     if (!ledger.players[name]) ledger.players[name] = emptyRecord();
     // fill fields added in later versions
@@ -130,7 +137,8 @@ export function recordDeal(ledger, names, result) {
         }
         if (result.penaltyPlayerIndex === i) rec.wrongDeclarations += 1;
         if (result.penaltyPlayerIndex !== null && result.penaltyPlayerIndex !== i) rec.bonusCoins += gained;
-        rec.biggestWin = Math.max(rec.biggestWin, gained);
+        if (result.winnerIndex === i && result.penaltyPlayerIndex === null) rec.biggestWin = Math.max(rec.biggestWin, gained);
+        if (Array.isArray(result.points)) { rec.pointsTotal += result.points[i] || 0; rec.pointsDeals += 1; }
 
         const after = titleFor(rec.coins);
         if (after.min > before.min) titleUps.push({ name, from: before, to: after });
@@ -142,6 +150,7 @@ export function recordDeal(ledger, names, result) {
         winner: result.winnerIndex !== null ? names[result.winnerIndex] : null,
         wrongDeclaration: result.penaltyPlayerIndex !== null ? names[result.penaltyPlayerIndex] : null,
         coins: [...result.delta],
+        points: Array.isArray(result.points) ? [...result.points] : null,
         jokerFree: !!result.jokerFree,
         goldenRummy: !!result.goldenRummy
     });

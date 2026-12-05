@@ -34,20 +34,22 @@ check(g.computeHandPoints(L1) === 19, 'loser deadwood ignores jokers (19)');
 check(g.computeHandPoints(L2) === 33, 'no pure sequence: every card counts (33)');
 g.scores = [0, 0, 0];
 const r = g.calculateScores(0, null);
-check(r.multiplier === 2 && r.delta.join() === '104,0,0', 'winner collects 2x for joker-free; losers unchanged');
+check(r.multiplier === 2 && r.delta.join() === '200,61,47', 'winner earns (80 + 20) x 2 joker-free; others earn 80 - own points');
+check(r.points.join() === '0,19,33', 'each player\'s points are recorded');
 const p = g.calculateScores(null, 1);
-check(p.delta.join() === '80,0,80', 'wrong declaration: every other player collects 80');
+check(p.delta.join() === '80,0,47' && p.points[1] === 80, 'wrong declaration: declarer earns 0 (80 points); others earn 80 - own points');
 
 const ledger = { version: 3, totalDeals: 0, players: {}, recent: [] };
 Coins.getRecord(ledger, 'You').coins = 9950;
 const names = ['You', 'Computer 1', 'Computer 2'];
 let out = Coins.recordDeal(ledger, names, r);
-check(ledger.players.You.coins === 10054 && out.titleUps[0]?.to.name === 'Rummy Raja', 'crossing 10,000 announces Rummy Raja');
+check(ledger.players.You.coins === 10150 && out.titleUps[0]?.to.name === 'Rummy Raja', 'crossing 10,000 announces Rummy Raja');
 Coins.recordDeal(ledger, names, r);
 check(ledger.players.You.bestStreak === 2 && ledger.players.You.jokerFreeWins === 2, 'streak and joker-free wins tracked');
 Coins.recordDeal(ledger, names, p);
 check(ledger.players.You.currentStreak === 0 && ledger.players.You.bonusCoins === 80 && ledger.players['Computer 1'].wrongDeclarations === 1, 'wrong declaration ends streak, bonus coins counted');
-check(ledger.players.You.biggestWin === 104 && ledger.players.You.lastDeal === 80, 'biggest deal win and last deal');
+check(ledger.players.You.biggestWin === 200 && ledger.players.You.lastDeal === 80, 'biggest deal win and last deal');
+check(Coins.averagePoints(ledger.players.You) === '0.0' && Coins.averagePoints(ledger.players['Computer 1']) === '39.3', 'average points per deal (lower is better)');
 check(Coins.formatCoins(1234567) === '12,34,567', 'Indian digit grouping');
 
 const s = new RummyGameLogic(['a', 'b'], {});

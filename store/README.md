@@ -39,7 +39,8 @@ HOW IT PLAYS
 • Hidden-joker rule available: the wild joker is revealed only after your first pure sequence.
 
 GOLD COINS AND TITLES
-• The winner collects points from every other player's unmatched cards, up to 80 each.
+• Every player earns coins from their own hand: the winner 100, everyone else 80 minus their points.
+• Track your average points per deal, the truest measure of skill.
 • Win without using any joker and your coins are doubled.
 • Watch the coins fly to the winner after every deal.
 • Rise from Novice to Rummy Raja, Rummy Maharaja and beyond, up to Legend of the Table.

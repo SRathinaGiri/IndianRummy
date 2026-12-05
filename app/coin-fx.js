@@ -94,7 +94,7 @@ export function playCoinShower(opts) {
     };
 
     // Mark who handed over points
-    transfers.forEach(t => chipAt(t.from)?.classList.add('giver'));
+    transfers.forEach(t => { if (t.from !== 'pot') chipAt(t.from)?.classList.add('giver'); });
 
     if (!transfers.length || !chips.length) { finish(); return { skip: finish, done }; }
 
@@ -105,9 +105,10 @@ export function playCoinShower(opts) {
     let startAt = quick ? 150 : 600; // let the screen settle first
 
     transfers.forEach((t) => {
-        const from = chipAt(t.from);
+        // from: a player's index, or 'pot' for coins that come from the table (the middle, above the chips)
+        const from = t.from === 'pot' ? null : chipAt(t.from);
         const to = chipAt(t.to);
-        if (!from || !to || t.amount <= 0) return;
+        if ((!from && t.from !== 'pot') || !to || t.amount <= 0) return;
         const nCoins = Math.max(3, Math.min(quick ? 8 : 16, Math.ceil(t.amount / 8)));
         const share = Math.floor(t.amount / nCoins);
         for (let k = 0; k < nCoins; k++) {
@@ -116,7 +117,7 @@ export function playCoinShower(opts) {
             const delay = startAt + k * stagger;
             setTimeout(() => {
                 if (finished) return;
-                const a = centerOf(from);
+                const a = from ? centerOf(from) : (() => { const r = strip.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top - 30 }; })();
                 const b = centerOf(to);
                 const coin = makeCoin(a.x, a.y);
                 const dx = b.x - a.x;

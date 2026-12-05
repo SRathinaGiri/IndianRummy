@@ -876,7 +876,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 `Declare now and throw <b class="${red ? 'card-text-red' : 'card-text-black'} confirm-card">${card.toString()}</b>?<br>` +
                 `<small>Your cards will be checked as ${groups} group${groups === 1 ? '' : 's'}` +
                 (loose > 0 && player.melds.length ? ` (the ${loose} cards not yet grouped count as one group)` : '') +
-                `. If the declaration is wrong, every other player collects 80 coins.</small>`;
+                `. If the declaration is wrong, you earn no coins this deal and count 80 points.</small>`;
             box.style.display = 'flex';
             this.confirmOpen = true;
         },
@@ -1121,7 +1121,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (result && result.goldenRummy) showdownTitle.textContent += ' 🥇 Golden Rummy!';
             } else {
                 this.playSound('error');
-                showdownTitle.textContent = `${penaltyPlayer.name} Made a Wrong Declaration! Everyone else collects 80 coins.`;
+                showdownTitle.textContent = `${penaltyPlayer.name} Made a Wrong Declaration! No coins for them this deal.`;
             }
 
             // Coin strip: one chip per player; coins fly between chips.
@@ -1142,19 +1142,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
             showdownContent.innerHTML = '';
             this.game.players.forEach((player, index) => {
-                let pointsLine;
-                if (result && result.penaltyPlayerIndex === index) {
-                    pointsLine = 'Wrong declaration: no coins this deal';
-                } else if (result && result.penaltyPlayerIndex !== null) {
-                    pointsLine = `Collected: 🪙 ${result.delta[index]}`;
-                } else if (result && result.winnerIndex === index) {
-                    pointsLine = result.multiplier > 1
-                        ? `Collected: 🪙 ${result.basePoints} × ${result.multiplier} = ${Coins.formatCoins(result.delta[index])}`
-                        : `Collected: 🪙 ${Coins.formatCoins(result.delta[index])}`;
-                } else if (result) {
-                    pointsLine = `Card points to winner: ${result.pointsGiven[index]}`;
-                } else {
-                    pointsLine = '';
+                let pointsLine = '';
+                if (result) {
+                    const pts = result.points ? result.points[index] : 0;
+                    const coins = Coins.formatCoins(result.delta[index]);
+                    if (result.penaltyPlayerIndex === index) pointsLine = 'Wrong declaration: counted as 80 points, no coins this deal';
+                    else if (result.winnerIndex === index && result.penaltyPlayerIndex === null) {
+                        pointsLine = result.multiplier > 1
+                            ? `Winner: 🪙 (80 + 20 bonus) × 2 joker-free = ${coins}`
+                            : `Winner: 🪙 80 + 20 bonus = ${coins}`;
+                    } else pointsLine = `${pts} point${pts === 1 ? '' : 's'}: 🪙 80 − ${pts} = ${coins}`;
                 }
                 const playerArea = document.createElement('div');
                 playerArea.className = 'showdown-player-area';
@@ -1165,17 +1162,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 showdownContent.appendChild(playerArea);
             });
 
-            // Coins fly from each player who handed over points to whoever collected them.
+            // Every player's coins fly in from the table (the middle).
             const transfers = [];
-            if (result && result.penaltyPlayerIndex !== null) {
+            if (result) {
                 this.game.players.forEach((_, i) => {
-                    if (i !== result.penaltyPlayerIndex) transfers.push({ from: result.penaltyPlayerIndex, to: i, amount: result.delta[i] });
-                });
-            } else if (result && result.winnerIndex !== null) {
-                this.game.players.forEach((_, i) => {
-                    if (i !== result.winnerIndex && result.pointsGiven[i] > 0) {
-                        transfers.push({ from: i, to: result.winnerIndex, amount: result.pointsGiven[i] * result.multiplier });
-                    }
+                    if (result.delta[i] > 0) transfers.push({ from: 'pot', to: i, amount: result.delta[i] });
                 });
             }
             if (this.coinFx) this.coinFx.skip();
@@ -1267,7 +1258,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 roundWinnerText.textContent = `Deal ${dealNo}: ${this.game.players[result.penaltyPlayerIndex].name} made a wrong declaration`;
             } else if (result && result.winnerIndex !== null) {
                 const w = this.game.players[result.winnerIndex].name;
-                roundWinnerText.textContent = `Deal ${dealNo}: ${w} collected 🪙 ${Coins.formatCoins(result.delta[result.winnerIndex])}${result.jokerFree ? ' (joker-free ×2)' : ''}${result.goldenRummy ? ' with a 🥇 Golden Rummy' : ''}`;
+                roundWinnerText.textContent = `Deal ${dealNo}: ${w} won 🪙 ${Coins.formatCoins(result.delta[result.winnerIndex])}${result.jokerFree ? ' (joker-free ×2)' : ''}${result.goldenRummy ? ' with a 🥇 Golden Rummy' : ''}`;
             } else {
                 roundWinnerText.textContent = `Deal ${dealNo}`;
             }
@@ -1287,7 +1278,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 .sort((a, b) => b.rec.coins - a.rec.coins);
             scoreTable.innerHTML = `<thead><tr>
                 <th>#</th><th>Player</th><th>Title</th><th>🪙 Coins</th><th>Last Deal</th>
-                <th>Wins</th><th>Joker-free Wins</th><th>Golden Rummy</th><th>Best Streak</th><th>Biggest Deal Win</th>
+                <th>Avg Points</th><th>Wins</th><th>Joker-free Wins</th><th>Golden Rummy</th><th>Best Streak</th><th>Biggest Deal Win</th>
             </tr></thead>`;
             const tbody = document.createElement('tbody');
             rows.forEach(({ name, rec }, rank) => {
@@ -1300,6 +1291,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     `${title.icon} ${title.name}`,
                     Coins.formatCoins(rec.coins),
                     rec.lastDeal > 0 ? `+${Coins.formatCoins(rec.lastDeal)}` : '0',
+                    Coins.averagePoints(rec),
                     `${rec.wins} / ${rec.deals}`,
                     rec.jokerFreeWins,
                     rec.goldenRummies,

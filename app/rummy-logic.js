@@ -1082,54 +1082,69 @@ export class RummyGameLogic {
 // rummy-logic.js - PART 5 of 7
     
     // --- CORE GAME AND SCORING FUNCTIONS ---
-    // --- SCORING (gold coins, winner collects) ---
-    // Each loser's deadwood value (capped at 80) is collected by the WINNER as gold coins.
-    // If the winner declared without using any joker, the collection is doubled.
+    // --- SCORING (gold coins: see calculateScores) ---
     // A wild-joker-rank card used in its natural place (e.g. 4♦ 5♦ 6♦ when 5s are wild)
-    // does not count as joker usage. Nobody ever loses coins: on a wrong declaration,
-    // every other player collects 80 coins instead.
+    // does not count as joker usage for the joker-free double.
     static _autoMeldCache = new Map();
     static AUTOMELD_CACHE_LIMIT = 20000; // the training kit raises this
     // How computer players group their cards: null = by level (Hard and Master 'best', Easy and Medium 'greedy').
     // The exact arranger is worth about +15 coins a deal to Master (training/eval-arranger.mjs).
     static AI_ARRANGER = null;
-    static WRONG_DECLARATION_PENALTY = 80;
+    static WRONG_DECLARATION_PENALTY = 80; // points counted against a wrong declaration
+    static DEAL_BASE_COINS = 80;           // a player with 0 points earns this; 80 points earns 0
+    static WIN_BONUS_COINS = 20;           // the winner's extra on top of the base
     static MAX_POINTS_PER_LOSER = 80;
 
+    // Coins for one deal (v2.7): every player earns from their OWN hand, so the coins measure how well each
+    // one played, not how badly the others did. Winner: 80 + 20 bonus (doubled if joker-free). Everyone
+    // else: 80 minus their card points (0 to 80). Wrong declaration: the declarer earns nothing and counts
+    // 80 points; the others earn 80 minus their points (their hands arranged as well as possible).
     calculateScores(winnerIndex, penaltyPlayerIndex = null) {
         const n = this.players.length;
+        const BASE = RummyGameLogic.DEAL_BASE_COINS;
         const result = {
             winnerIndex,
             penaltyPlayerIndex,
-            pointsGiven: new Array(n).fill(0),   // what each loser hands over
-            delta: new Array(n).fill(0),         // change applied to each score this round
-            basePoints: 0,
+            points: new Array(n).fill(0),        // each player's card points this deal (lower is better)
+            delta: new Array(n).fill(0),         // coins each player earns this deal
+            basePoints: 0,                       // winner's coins before the joker-free doubling
             multiplier: 1,
             jokerFree: false,
             goldenRummy: false
         };
 
         if (penaltyPlayerIndex !== null) {
-            // Wrong declaration: every other player collects 80; the declarer collects nothing.
-            this.players.forEach((_, index) => {
-                if (index !== penaltyPlayerIndex) result.delta[index] = RummyGameLogic.WRONG_DECLARATION_PENALTY;
+            this.players.forEach((player, index) => {
+                if (index === penaltyPlayerIndex) { result.points[index] = BASE; return; }
+                result.points[index] = this._bestHandPoints(player);
+                result.delta[index] = BASE - result.points[index];
             });
         } else if (winnerIndex !== null) {
             this.players.forEach((player, index) => {
                 if (index === winnerIndex) return;
-                const pts = this.computeHandPoints(player);
-                result.pointsGiven[index] = pts;
-                result.basePoints += pts;
+                result.points[index] = this.computeHandPoints(player);
+                result.delta[index] = BASE - result.points[index];
             });
             result.jokerFree = this.isJokerFreeDeclaration(this.players[winnerIndex]);
             result.goldenRummy = this.hasGoldenRummy(this.players[winnerIndex]);
             result.multiplier = result.jokerFree ? 2 : 1;
+            result.basePoints = BASE + RummyGameLogic.WIN_BONUS_COINS;
             result.delta[winnerIndex] = result.basePoints * result.multiplier;
         }
 
         result.delta.forEach((d, i) => { this.scores[i] += d; });
         this.lastRoundResult = result;
         return result;
+    }
+
+    // Points of a hand arranged as well as possible, without touching the player's own grouping.
+    _bestHandPoints(player) {
+        const t = new Player('best', true);
+        t.hasSeenJoker = player.hasSeenJoker;
+        t.arranger = 'best';
+        t.hand = [...player.hand, ...player.melds.flat()];
+        this.autoMeld(t);
+        return this.computeHandPoints(t);
     }
 
     // Golden Rummy ("Trial"): a meld of the exact same card from all three decks, e.g. 9♣ 9♣ 9♣.

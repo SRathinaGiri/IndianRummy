@@ -1,5 +1,5 @@
 // dashboard.js - Gold-coin statistics (reads the ledger kept by coins.js)
-import { loadLedger, getRecord, titleFor, nextTitle, formatCoins, TITLES } from './coins.js';
+import { averagePoints, loadLedger, getRecord, titleFor, nextTitle, formatCoins, TITLES } from './coins.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     const ledger = loadLedger();
@@ -52,22 +52,23 @@ function renderCards(rec) {
     set('last-deal', rec.lastDeal ? `+${formatCoins(rec.lastDeal)}` : '0');
     set('bonus-coins', formatCoins(rec.bonusCoins));
     set('golden-rummies', formatCoins(rec.goldenRummies));
+    set('avg-points', averagePoints(rec));
 }
 
 function renderLeaderboard(ledger) {
     const table = document.getElementById('leaderboard');
     const rows = Object.keys(ledger.players).map(name => ({ name, rec: getRecord(ledger, name) }))
         .sort((a, b) => b.rec.coins - a.rec.coins);
-    table.innerHTML = '<thead><tr><th>#</th><th>Player</th><th>Title</th><th>🪙 Coins</th><th>Wins</th><th>Joker-free</th><th>Golden</th><th>Best Streak</th><th>Biggest Win</th></tr></thead>';
+    table.innerHTML = '<thead><tr><th>#</th><th>Player</th><th>Title</th><th>🪙 Coins</th><th>Avg Points</th><th>Wins</th><th>Joker-free</th><th>Golden</th><th>Best Streak</th><th>Biggest Win</th></tr></thead>';
     const tbody = document.createElement('tbody');
     if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="9">No deals played yet. Play a deal to start collecting coins!</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10">No deals played yet. Play a deal to start collecting coins!</td></tr>';
     }
     rows.forEach(({ name, rec }, i) => {
         const t = titleFor(rec.coins);
         const tr = tbody.insertRow();
         if (name === 'You') tr.className = 'you-row';
-        [i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1, name, `${t.icon} ${t.name}`, formatCoins(rec.coins),
+        [i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1, name, `${t.icon} ${t.name}`, formatCoins(rec.coins), averagePoints(rec),
             `${rec.wins} / ${rec.deals}`, rec.jokerFreeWins, rec.goldenRummies, rec.bestStreak, formatCoins(rec.biggestWin)]
             .forEach(v => { tr.insertCell().textContent = v; });
     });
