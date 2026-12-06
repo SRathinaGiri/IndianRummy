@@ -84,21 +84,24 @@ export const DEFAULT_AI_WEIGHTS = Object.freeze({
 // Checked on 9,000 unseen deals against Hard: +14.1 coins per deal (95% range 13.1 to 15.1),
 // 46% of deals won in a 3-player table (fair share 33%). Main lesson: take from the
 // discard pile only when the card clearly helps.
+// v2.7 retune (6 Dec 2026), for "every player earns 80 minus their points": started from the previous
+// Master and kept only what beat it; +1.05 coins per deal over the previous weights on 18,000 unseen deals.
 export const MASTER_AI_WEIGHTS = Object.freeze({
-    near_joker: 10.853, near_sameRank2: 6.584, near_sameRank1: 4.34, near_suited1: 4.756,
-    near_suited2: 2.788, near_rankDiscarded: 2.194, pot_highDeadwoodSeen: 5.103, pot_valid: 145.628,
-    pot_perMeld: 10.125, pot_perPure: 7.293, pot_twoRuns: 9.865, pick_completesPure: 17.469,
-    pick_completesAny: 5.715, pick_sameRank2: 8.095, pick_sameRank1: 3.763, pick_suitedNeighbor: 2.396,
-    pick_highCardPenalty: 4.773, pick_highCardBelow: 11.079, pick_threshold: 24.297,
-    risk_sameRankAsPickup: 6.206, risk_adjacentToPickup: 17.957, risk_gap2Pickup: 11.1,
-    risk_pickupRank: 6.868, risk_pickupSuit: 2.065, risk_rankDiscarded: 3.578, risk_highCard: 1.575,
-    disc_keepDrawn: 3.777, disc_highDiscarded: 6.105, disc_nearMeldKeep: 1.593
+    near_joker: 12.468, near_sameRank2: 6.659, near_sameRank1: 2.243, near_suited1: 5.226,
+    near_suited2: 4.367, near_rankDiscarded: 1.464, pot_highDeadwoodSeen: 4.061, pot_valid: 176.463,
+    pot_perMeld: 12.091, pot_perPure: 9.079, pot_twoRuns: 9.744, pick_completesPure: 22.711,
+    pick_completesAny: 5.371, pick_sameRank2: 8.292, pick_sameRank1: 3.516, pick_suitedNeighbor: 2.443,
+    pick_highCardPenalty: 3.984, pick_highCardBelow: 9.756, pick_threshold: 29.681, risk_sameRankAsPickup: 3.796,
+    risk_adjacentToPickup: 22.325, risk_gap2Pickup: 12.986, risk_pickupRank: 7.348, risk_pickupSuit: 1.377,
+    risk_rankDiscarded: 3.656, risk_highCard: 2.198, disc_keepDrawn: 3.23, disc_highDiscarded: 4.459,
+    disc_nearMeldKeep: 1.911
 });
 
 // ---------------------------------------------------------------------------------------------
-// Master's neural network (Stage 2 neuroevolution, generation 120): a small network that corrects
-// Master's discard and draw judgement. Checked on 7,500 unseen deals against the weights-only Master:
-// +1.6 coins per deal (95% range 0.7 to 2.5), 35.1% of deals won at a 3-player table.
+// Master's neural network (Stage 2 neuroevolution, retrained for the v2.7 scoring on the weights above,
+// generation 410): a small network that corrects Master's discard and draw judgement. The complete new
+// Master (these weights + this network) beat the previous complete Master by +1.29 coins per deal
+// (95% range 0.81 to 1.76) on 15,900 unseen duplicate deals at a 3-player table.
 // With all parameters 0 it plays exactly like the weights-only Master.
 // The training kit (training/neuro) imports this same code, so training and the game never differ.
 // ---------------------------------------------------------------------------------------------
@@ -108,7 +111,7 @@ export const N_DRAW = 7;     // draw-correction inputs (linear)
 // Parameter layout: [W1 (N_IN*N_HID) | b1 (N_HID) | w2 (N_HID) | b2 (1) | wd (N_DRAW)]
 export const N_PARAMS = N_IN * N_HID + N_HID + N_HID + 1 + N_DRAW;
 
-const view = (player, extra = {}) => ({ hasSeenJoker: player.hasSeenJoker, aiWeights: MASTER_AI_WEIGHTS, ...extra });
+const view = (player, weights, extra = {}) => ({ hasSeenJoker: player.hasSeenJoker, aiWeights: weights, ...extra });
 
 function discardNet(p, x) {
     let out = p[N_IN * N_HID + 2 * N_HID];
@@ -137,11 +140,12 @@ function opponentSignals(game, me) {
 }
 
 export class NeuroPolicy {
-    constructor(params) { this.p = params; }
+    // weights: the hand-tuned weights the network corrects (default: the shipped Master weights)
+    constructor(params, weights = MASTER_AI_WEIGHTS) { this.p = params; this.w = weights; }
 
     decideDraw(game, player, top) {
         const hand = [...player.hand, ...player.melds.flat()];
-        const v = view(player, { hand, melds: [] });
+        const v = view(player, this.w, { hand, melds: [] });
         const base = game._scoreDiscardPickup(top, v);
         const me = game.players.indexOf(player);
         const deadwood = game._getPotentialDetails(hand, player).deadwood.length;
@@ -154,13 +158,13 @@ export class NeuroPolicy {
             opponentSignals(game, me).maxPickups / 6,                // how active opponents are
             1                                                        // constant
         ];
-        return base + 10 * drawNet(this.p, x) >= MASTER_AI_WEIGHTS.pick_threshold ? 'discard' : 'stock';
+        return base + 10 * drawNet(this.p, x) >= this.w.pick_threshold ? 'discard' : 'stock';
     }
 
     chooseDiscard(game, player, cards, drawnCard, source) {
         const me = game.players.indexOf(player);
         const pool = game._aiDiscardPool(cards, player);
-        const v = view(player);
+        const v = view(player, this.w);
         const { next, nextLog, maxPickups } = opponentSignals(game, me);
         const phase = Math.min(1, game.discard_history.length / 60);
         const stock = game.stock_pile.length / 120;
@@ -211,19 +215,19 @@ export class NeuroPolicy {
     }
 }
 export const MASTER_NEURAL_PARAMS = Object.freeze([
-    -0.011416, 0.349805, -0.224922, -0.058005, 0.099607, -0.390035, 0.031372, 0.174438, 0.040288, -0.033662,
-    -0.108982, -0.14022, 0.202319, -0.205363, 0.008938, 0.000188, -0.010888, 0.172505, -0.33112, 0.197741,
-    -0.007008, 0.117485, -0.194279, -0.013649, -0.040772, -0.150232, 0.064746, 0.093798, 0.11243, 0.547147,
-    0.02221, 0.07221, -0.327154, -0.112025, -0.256279, -0.036677, -0.277527, -0.151437, 0.098031, -0.015102,
-    -0.086903, -0.000339, 0.09232, -0.02328, 0.261473, -0.183802, -0.065477, 0.024063, -0.013962, -0.05402,
-    0.069459, 0.181008, 0.477341, 0.124191, -0.087041, 0.053948, -0.024831, 0.107878, 0.356716, -0.082022,
-    -0.374621, 0.152572, 0.076303, 0.004215, 0.015295, 0.014088, -0.205314, -0.08142, -0.130206, 0.073431,
-    0.024021, -0.128173, -0.004713, -0.195664, 0.505309, 0.03059, 0.24558, 0.073734, -0.114531, -0.111445,
-    0.400454, -0.248718, 0.169096, 0.178008, 0.170241, -0.053304, 0.062241, -0.013284, 0.049864, -0.343765,
-    0.154706, 0.192426, 0.097457, -0.137518, 0.138192, 0.330224, 0.258572, 0.060344, 0.344171, -0.133412,
-    -0.036579, -0.019609, 0.144782, 0.108526, 0.036666, 0.029698, -0.035376, 0.016583, 0.165171, -0.122519,
-    -0.037547, -0.142783, 0.030283, -0.225511, 0.119367, -0.320833, 0.237749, 0.072232, 0.09365, 0.342245,
-    -0.020384, -0.055633, 0.041201, 0.053949, -0.044615, -0.156183, 0.011744, -0.235724
+    0.216823, 0.733171, -0.231181, 0.249383, 0.279463, -0.777093, -0.066836, 0.038675, 0.332767, -0.031916,
+    -0.190817, 0.669918, 0.510259, 0.043181, 0.069609, 0.135102, -0.024273, -0.130996, -0.162678, 0.913248,
+    0.043308, -0.223567, 0.181263, -0.35927, -0.194905, -0.36546, 0.335679, -0.275336, 0.639553, 0.80714,
+    -0.115361, 0.044525, -0.425032, -0.509679, -0.278013, -0.133942, -0.293698, 0.061116, -0.105305, 0.284598,
+    0.144134, 0.260107, 0.144327, -0.128386, 0.695805, -0.351287, -0.135536, -0.022682, 0.383575, -0.191262,
+    0.206467, 0.067351, 0.453112, 0.563793, -0.162852, -0.10078, 0.178759, 0.139714, -0.032392, -0.021836,
+    -0.631949, 0.375928, -0.445956, 0.511675, -0.091868, -0.683838, 0.002206, 0.106402, -0.349956, 0.058734,
+    -0.490458, 0.034639, 0.277365, -0.604985, 0.467014, 0.127959, 0.554061, 0.413637, -0.306945, -0.418024,
+    0.425632, -0.396746, 0.548611, 0.014505, -0.346195, 0.243011, 0.482984, 0.411972, 0.339771, -0.767968,
+    -0.306296, 1.056019, -0.142201, 0.095636, -0.208413, 0.175, 0.585994, -0.157787, 0.424566, -0.404647,
+    0.121276, -0.107714, -0.025449, 0.526748, 0.319313, 0.289767, -0.230968, -0.355307, 0.186993, -0.018111,
+    -0.133581, 0.410259, 0.127583, -0.193953, 0.148139, -0.549293, 0.115126, -0.145589, 0.068047, 0.453799,
+    0.304369, -0.190842, 0.307269, -0.024754, -0.305706, -0.204368, -0.498653, -0.079776
 ]);
 const MASTER_NEURAL_POLICY = new NeuroPolicy(MASTER_NEURAL_PARAMS);
 

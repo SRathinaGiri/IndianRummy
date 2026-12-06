@@ -87,3 +87,15 @@ unseen deals against the weights-only Master: **+1.6 coins per deal** (95% range
 deals won at a 3-player table (fair share 33.3%). The fixed benchmark showed +2.9: the gap is the
 "winner's curse" of picking the best of many noisy measurements. The network now drives the game's
 **Master** opponents (`MASTER_NEURAL_PARAMS` in `app/rummy-logic.js`, version 2.2.0).
+
+## v2.7 retune (December 2026): "every player earns 80 minus their points"
+
+After the scoring changed, Master was retuned for it in two steps, each starting from the shipped Master:
+
+| Step | Command | Result on unseen deals |
+|---|---|---|
+| Stage 1 weights | `node training/tune.mjs --from master --vs master --run stage1-v27 --sigma 0.2` | +1.05 coins/deal over the previous weights (18,000 deals) |
+| Stage 2 network | `node training/evolve.mjs --run stage2-v27 --start current` (on the new weights) | best +1.50 on the benchmark (generation 410) |
+| Complete new Master vs previous complete Master | `node training/eval-master.mjs <weights.json> <network.json> --seeds 2500` | **+1.29 coins/deal** (95% range 0.81 to 1.76, 15,900 deals); shipped (rounded) version re-checked: +0.89 (0.27 to 1.50, 9,000 deals) |
+
+The results are in `training/results/`. `eval-master.mjs` gives exactly 0 when a Master plays itself, so the comparison has no seat bias.
