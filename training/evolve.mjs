@@ -2,6 +2,7 @@
 //
 //   node training/evolve.mjs              run until stopped; resumes from the last checkpoint
 //   node training/evolve.mjs --hours 96
+//   retrain after a rule change: --run stage2-v27 --start current   (begin from the shipped network)
 //   options: --pairs 12 --seeds 160 --sigma 0.08 --lr 0.015 --threads 6 --bench-every 5 --bench-seeds 1200
 //
 // Method: OpenAI-style evolution strategies with mirrored sampling. Each generation makes 12 pairs of
@@ -14,7 +15,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { N_PARAMS, N_IN, N_HID, N_DRAW } from './neuro/neuro-policy.mjs';
 import { NEPool, defaultThreads, summarize } from './neuro/nepool.mjs';
-import { mulberry32 } from './sim.mjs';
+import { mulberry32, MASTER_NEURAL_PARAMS } from './sim.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a, i, arr) => a.startsWith('--') ? [a.slice(2), arr[i + 1]] : null).filter(Boolean));
 const opt = {
@@ -28,7 +29,7 @@ const opt = {
     benchSeeds: +(args['bench-seeds'] || 1200),
 };
 const here = dirname(fileURLToPath(import.meta.url));
-const runDir = join(here, 'runs', 'stage2-neuro');
+const runDir = join(here, 'runs', args.run || 'stage2-neuro');
 mkdirSync(runDir, { recursive: true });
 const P = (f) => join(runDir, f);
 const atomicWrite = (file, text) => { writeFileSync(file + '.tmp', text); renameSync(file + '.tmp', file); };
@@ -39,7 +40,9 @@ if (existsSync(P('state.json'))) {
     state = JSON.parse(readFileSync(P('state.json'), 'utf8'));
     console.log(`Resuming at generation ${state.generation + 1}; best vs Master so far: ${state.best ? state.best.edge.toFixed(2) : 'n/a'} coins/deal`);
 } else {
-    state = { generation: 0, theta: new Array(N_PARAMS).fill(0), m: new Array(N_PARAMS).fill(0), v: new Array(N_PARAMS).fill(0), best: null, startedAt: new Date().toISOString() };
+    // --start current: begin from the network the game ships (a warm start); default: all zeros (= Master)
+    const theta0 = args.start === 'current' ? Array.from(MASTER_NEURAL_PARAMS) : new Array(N_PARAMS).fill(0);
+    state = { generation: 0, theta: theta0, m: new Array(N_PARAMS).fill(0), v: new Array(N_PARAMS).fill(0), best: null, startedAt: new Date().toISOString() };
     writeFileSync(P('progress.csv'), 'generation,time,minutes,pair_spread,step_size,weight_norm,bench_edge_vs_master,bench_lo,bench_hi,bench_win_pct,best_edge\n');
     console.log(`Stage 2 neuroevolution: network ${N_IN}-${N_HID}-1 + ${N_DRAW} draw weights = ${N_PARAMS} weights; ${opt.pairs * 2} networks x ${opt.seeds} seeds x 3 seats per generation; ${opt.threads} threads`);
 }
