@@ -61,7 +61,9 @@ check(!!s.takeFromStock() && s.discard_pile[0] === top && s.stock_pile.length ==
 // Golden Rummy statistic
 {
     const gg = new RummyGameLogic(['You', 'Arjun'], { hiddenJoker: false });
-    const three = gg.deck.cards.filter(c => c.rank === '9' && c.suit === 'Clubs').slice(0, 3);
+    // Fixed cards and wild joker: taking them from the shuffled deck made this test fail now and then
+    gg.wild_joker = C('6', 'Diamonds');
+    const three = [C('9', 'Clubs'), C('9', 'Clubs'), C('9', 'Clubs')];
     const W2 = gg.players[0]; W2.hand = [];
     W2.melds = [three, [C('7','Hearts'),C('8','Hearts'),C('9','Hearts')], [C('K','Spades'),C('K','Hearts'),C('K','Diamonds')], [C('2','Spades'),C('3','Spades'),C('4','Spades'),C('5','Spades')]];
     gg.players[1].hand = [C('Q','Hearts')]; gg.players[1].melds = [];
