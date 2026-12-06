@@ -1,60 +1,72 @@
-# Classic Indian Rummy - A Progressive Web App
+# Indian Rummy - Gold Coin Edition
 
-This is a fully-featured, web-based Rummy card game built with HTML, CSS, and modern JavaScript. It was developed as a collaborative project to showcase advanced game logic, a smart AI opponent, and modern web features like Progressive Web App (PWA) capabilities for offline play.
+Classic 13-card Indian Rummy for one player against up to three computer opponents (Arjun, Meena and Karthik), with a self-trained AI. It runs fully offline as an Android app, a Windows app and in the browser. No sign-up, no ads, no data collected.
 
 ## Features
 
-- **Classic Indian Rummy Rules:** Plays with 1 human player against 1 to 3 AI opponents, using a multi-deck shoe of cards.
-- **Smart AI Opponent:** The AI evaluates its hand to make strategic decisions, keeps track of discarded cards and opponent pickups, and will declare to win the round.
-- **Progressive Web App (PWA):** The game can be "installed" on a desktop or mobile home screen for a native app-like experience.
-- **Offline Capable:** Thanks to a service worker, the game caches all necessary assets and can be played anytime, anywhere, even without an internet connection.
-- **Authentic Rules Implemented:**
-  - Wild Joker & Printed Jokers.
-  - Mandatory two sequences, including one pure sequence, for a valid declaration.
-  - "Golden Rummy" (a set of three identical cards) is correctly treated as a pure sequence.
-  - **Gold coins:** every deal is independent (no fixed number of rounds). The winner collects every other player's deadwood points as gold coins (max 80 each); nobody loses coins. Coins and records are saved on the device.
-  - **Joker-free double:** a declaration made without using any joker doubles the coins collected (a wild-rank card used in its natural place still counts as joker-free).
-  - **Wrong declaration:** every other player collects 80 coins.
-  - **Titles** from Novice up to Rummy Raja (10,000 coins) and beyond, a leaderboard with wins, joker-free wins, best streak and biggest deal win, and a gold-coin animation after every deal.
-- **Learner Mode:** An optional mode to see the AI's cards and its calculated potential points in real-time, perfect for learning the game's strategy.
-- **Smooth Animations:** All player actions, such as dealing, drawing, and discarding, are represented by clean and logical animations.
-- **Persistent Leaderboard:** Coins, wins, streaks and titles are saved on the device.
-- **Android and Windows apps:** built automatically by GitHub Actions (Capacitor APK and Electron installer), alongside the PWA.
+- **Classic Indian Rummy rules**
+  - 1 to 3 computer opponents, played with three decks and printed jokers, plus a wild joker for every deal.
+  - A valid declaration needs two sequences, one of them pure.
+  - The optional **hidden-joker rule** reveals the wild joker only after your first pure sequence.
+  - **Golden Rummy** (three identical cards) counts as a pure sequence, and the wins made with one are tracked as a rare statistic.
+- **Gold coins: every player earns from their own hand**, and nobody ever loses coins. Each deal stands alone; there is no fixed number of rounds.
+  - **Winner:** 80 + 20 bonus = **100 coins**. A **joker-free** declaration doubles it to **200** (a wild-rank card used in its natural place still counts as joker-free).
+  - **Everyone else:** **80 minus their own card points** (J, Q, K and A count 10, number cards their face value, jokers 0, at most 80). 8 points earns 72 coins; 80 points earns none.
+  - **Wrong declaration:** the declarer earns nothing and is counted as 80 points; everyone else earns 80 minus their points.
+  - Your coins depend only on your own cards, so a tidy hand pays even when someone else wins.
+  - During play the table shows **Points: 27 → 🪙 53**: your points now, and the coins you would earn if someone declared at that moment.
+- **Statistics**
+  - **Avg Points** per deal (a win counts as 0, lower is better) is the clearest single measure of skill.
+  - Wins, joker-free wins, Golden Rummies, streaks, biggest deal win, and titles from Novice to Rummy Raja (10,000 coins) and up to Legend of the Table.
+  - Each deal ends with a gold-coin animation.
+- **A self-trained computer opponent**
+  - Four levels: Easy, Medium, Hard and **Master**.
+  - Master's play was tuned on tens of thousands of simulated deals, with a small neural network trained by evolution on top. See [`training/README.md`](training/README.md).
+  - The computer players see only what a human player could see.
+- **Made for phones**
+  - Drag cards to arrange them, drag a card onto the discard pile to throw it, and confirm before declaring.
+  - **Assist** shows your grouping next to the AI's, with the points for each and the card the AI would throw. You choose whether to use it.
+  - The deal-end screen offers Next Deal, Statistics and Home without scrolling.
+  - **Every deal is played to the end:** if you close the app mid-deal, it reopens at the same point with the same cards.
+- **Learner Mode** shows the computer players' cards while you play, for learning.
+- **Privacy:** everything stays on your device. See the [privacy policy](https://srathinagiri.github.io/IndianRummy/privacy.html).
 
 ## Downloads
 
-- **Android:** APK from the [Releases page](https://github.com/SRathinaGiri/IndianRummy/releases) (or the download page at https://srathinagiri.github.io/IndianRummy/).
-- **Windows:** installer from the same Releases page.
-- **Classic web version (legacy):** https://srathinagiri.github.io/IndianRummy/legacy/ - the original PWA (fixed rounds, lowest score wins), kept unchanged.
+- **Android:** the `.apk` from the [latest release](https://github.com/SRathinaGiri/IndianRummy/releases), or the download page at https://srathinagiri.github.io/IndianRummy/. Later versions install over it and keep your coins.
+- **Windows:** the installer from the same Releases page.
+- **Classic web version (legacy):** https://srathinagiri.github.io/IndianRummy/legacy/ is the original PWA (fixed rounds, lowest score wins), kept unchanged.
 
 ## Repository Layout
 
 | Folder | What it is |
 |---|---|
-| `index.html`, `sw.js` | Download page served by GitHub Pages; `sw.js` retires the old PWA that used to live at this address |
+| `index.html`, `sw.js`, `privacy.html` | Download page and privacy policy served by GitHub Pages; `sw.js` retires the old PWA that used to live at this address |
 | `app/` | The Gold Coin Edition game (HTML/JS), packaged into the apps |
 | `android/` | Capacitor Android project (signed in CI with the shared keystore) |
 | `desktop/` | Electron wrapper and Windows installer settings |
+| `training/` | The AI training kit (tuning, neuroevolution and evaluation on simulated deals) |
+| `store/` | Google Play listing kit: listing text, graphics and screenshots |
 | `legacy/` | The original PWA, frozen |
-| `scripts/` | `build-web.mjs` (copies `app/` into `www/`) and `test-logic.mjs` (`npm test`) |
+| `scripts/` | `build-web.mjs` (copies every file in `app/` into `www/` and checks the imports) and `test-logic.mjs` (`npm test`) |
 
-Every push to `main` builds the APK and the Windows installer with GitHub Actions and publishes them as releases.
+Every push to `main` runs the tests, builds the Android APK and app bundle (`.aab` for Google Play) and the Windows installer with GitHub Actions, and publishes them as releases.
 
 ## How to Run Locally
 
 1. `npm ci && npm test`
 2. Play in a browser: run `python -m http.server` in the repo root and open `http://localhost:8000/app/`.
-3. Windows app: `cd desktop && npm ci && npm start`.
+3. Windows app: `npm run build:web`, then `cd desktop && npm ci && npm start`.
 4. Android: `npm run sync`, then open `android/` in Android Studio.
 
 ## How to Play
 
-The objective is to be the first to arrange all 13 of your cards into valid sequences and sets. For a detailed guide on the rules we implemented, please see the `how-to-play.html` page.
+The objective is to be the first to arrange all 13 of your cards into valid sequences and sets. The full rules are in the game's **How to Play** page (`app/how-to-play.html`).
 
-### Basic Gameplay
-1.  **Draw:** On your turn, draw a card from either the closed **Stock** pile or the open **Discard** pile.
-2.  **Meld:** If you have valid sequences or sets, you can group them by selecting the cards and clicking the "Group" button.
-3.  **Discard:** You must end your turn by discarding one card to the Discard pile.
+1. **Draw:** on your turn, take a card from the closed **stock** or the open **discard pile**.
+2. **Arrange:** drag cards into order, select cards and press **Group** to make a sequence or set, or use **Assist**.
+3. **Discard:** end your turn by throwing one card, either by dragging it onto the discard pile or with **Discard**.
+4. **Declare:** when your 13 cards form two sequences (one pure) plus any sets, press **Declare** and throw your 14th card.
 
 ---
 *This game was built by S. Rathinagiri, working as a coding partner with Google Gemini and ChatGPT Codex.*
