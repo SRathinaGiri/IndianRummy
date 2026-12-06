@@ -1019,11 +1019,12 @@ export class RummyGameLogic {
         return { drawn: drawnCard, discarded: discard, declared: false, source };
     }
 
-    // Returns { discard, melds } if throwing some card leaves a valid 13-card declaration.
     // AI Assist: how the AI would arrange this player's cards, and (holding 14 cards) what it would throw.
     // Nothing is changed on the player. `forbiddenCard` is a card just taken from the discard pile.
-    // Returns { cards, mine: {melds, hand, points}, ai: {melds, hand, points}, discard, declare, after }.
-    adviseHand(player, forbiddenCard = null) {
+    // withDraw: it is this player's turn to draw (13 cards), so also say whether Master would take the
+    // open card, and if so what it would then throw (or that it could declare).
+    // Returns { cards, mine: {melds, hand, points}, ai: {melds, hand, points}, discard, declare, after, draw }.
+    adviseHand(player, forbiddenCard = null, withDraw = false) {
         const cards = [...player.melds.flat(), ...player.hand];
         const snapshot = (melds, hand) => {
             const t = new Player('assist', true);
@@ -1062,9 +1063,33 @@ export class RummyGameLogic {
                 }
             }
         }
-        return { cards, mine, ai, discard, declare, after };
+        let draw = null;
+        if (withDraw && cards.length === 13 && this.discard_pile.length) {
+            const top = this.discard_pile[this.discard_pile.length - 1];
+            const take = MASTER_NEURAL_POLICY.decideDraw(this, player, top) === 'discard';
+            draw = { top, take, throwCard: null, declare: false, after: null };
+            if (take) {
+                const with14 = [...cards, top];
+                const win = this._findWinningDiscard(with14, player, top);
+                if (win) { draw.declare = true; draw.throwCard = win.discard; draw.after = 0; }
+                else {
+                    const t = MASTER_NEURAL_POLICY.chooseDiscard(this, player, with14, top, 'discard');
+                    if (with14.includes(t) && t !== top) {
+                        draw.throwCard = t;
+                        const rest = new Player('assist', true);
+                        rest.hasSeenJoker = player.hasSeenJoker;
+                        rest.arranger = 'best';
+                        rest.hand = with14.filter(c => c !== t);
+                        this.autoMeld(rest);
+                        draw.after = this.computeHandPoints(rest);
+                    }
+                }
+            }
+        }
+        return { cards, mine, ai, discard, declare, after, draw };
     }
 
+    // Returns { discard, melds } if throwing some card leaves a valid 13-card declaration.
     _findWinningDiscard(cards, player, forbiddenCard = null) {
         const tried = new Set();
         for (const candidate of cards) {

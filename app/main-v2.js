@@ -271,7 +271,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const player = this.humanPlayer;
             const forbidden = this.pickedFromDiscardThisTurn ? player.hand.concat(player.melds.flat())
                 .find(c => c.rank === this.pickedFromDiscardThisTurn.rank && c.suit === this.pickedFromDiscardThisTurn.suit) : null;
-            const advice = this.game.adviseHand(player, forbidden);
+            const myDraw = this.game.current_player_index === 0 && this.game.turn_state === 'DRAW' && !this.pendingAiDeclaration;
+            const advice = this.game.adviseHand(player, forbidden, myDraw);
             this.assistAdvice = advice;
             const g = this.game;
             const cardHtml = (c, extra = '') => {
@@ -298,6 +299,16 @@ document.addEventListener('DOMContentLoaded', () => {
             else note = 'Your grouping is already as good as the AI\'s.';
             if (!advice.declare && advice.discard) note += ` The AI would throw ${advice.discard.toString()}.`;
             if (this.pendingAiDeclaration) note += ' Arrange your cards to cut the points you hand over.';
+            // Your turn to draw: would the AI take the open card?
+            if (advice.draw) {
+                const d = advice.draw, top = d.top.toString();
+                let line;
+                if (!d.take) line = `Draw: the AI would leave ${top} and take from the closed pile.`;
+                else if (d.declare) line = `Draw: the AI would take ${top}, then throw ${d.throwCard.toString()} and declare!`;
+                else if (d.throwCard) line = `Draw: the AI would take ${top}, then throw ${d.throwCard.toString()} (points ${advice.ai.points} → ${d.after}).`;
+                else line = `Draw: the AI would take ${top}.`;
+                note = `🃏 ${line} ${note}`;
+            }
             document.getElementById('assist-note').textContent = note;
             document.getElementById('assist-panel').style.display = 'flex';
             this.assistOpen = true;
