@@ -58,7 +58,20 @@ document.addEventListener('DOMContentLoaded', () => {
             this.loadPersistedSettings();
             this.updateHomePurse();
             this.setupPointerInput();
-            if (!this.resumeSavedDeal()) this.maybeTriggerAutoStart();
+            let resumed = false;
+            try {
+                resumed = this.resumeSavedDeal();
+            } catch (e) {
+                // A saved deal that cannot be restored must never lock the game: drop it and start clean.
+                console.error('Could not restore the saved deal', e);
+                clearDeal();
+                this.game = null;
+                document.body.classList.remove('in-game');
+                this.Elements.gameContainer.style.display = 'none';
+                this.Elements.settingsScreen.style.display = 'block';
+                resumed = false;
+            }
+            if (!resumed) this.maybeTriggerAutoStart();
             // Save the deal whenever the app is hidden or closed.
             document.addEventListener('visibilitychange', () => { if (document.hidden) this.persistDeal(); });
             window.addEventListener('pagehide', () => this.persistDeal());

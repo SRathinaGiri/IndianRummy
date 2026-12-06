@@ -135,6 +135,33 @@
     <audio id="audio-error" src="error.mp3" preload="auto"></audio>
     <audio id="audio-click" src="click.mp3" preload="auto"></audio>    
     
+    <script>
+        // If anything fails while the game runs, show the error on screen (tap to hide), so it can be
+        // reported with a screenshot instead of the game silently not responding.
+        (function () {
+            function show(msg) {
+                try {
+                    var box = document.getElementById('error-banner');
+                    if (!box) {
+                        box = document.createElement('div');
+                        box.id = 'error-banner';
+                        box.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#7a0000;color:#fff;border:2px solid #FFD700;border-radius:8px;padding:8px 12px;font:13px Tahoma,sans-serif;white-space:pre-wrap;max-height:40vh;overflow:auto';
+                        box.addEventListener('click', function () { box.remove(); });
+                        document.body.appendChild(box);
+                    }
+                    box.textContent = '⚠ Something went wrong (tap to hide). Please send a screenshot:\n' + msg;
+                } catch (e) { /* nothing more we can do */ }
+            }
+            window.addEventListener('error', function (e) {
+                if (e.target && e.target !== window && (e.target.src || e.target.href)) { show('Could not load ' + (e.target.src || e.target.href)); return; }
+                show((e.message || 'Error') + (e.filename ? '\n' + e.filename.split('/').pop() + ':' + e.lineno : '') + (e.error && e.error.stack ? '\n' + String(e.error.stack).split('\n').slice(0, 4).join('\n') : ''));
+            }, true);
+            window.addEventListener('unhandledrejection', function (e) {
+                var r = e.reason || {};
+                show((r.message || String(r)) + (r.stack ? '\n' + String(r.stack).split('\n').slice(0, 4).join('\n') : ''));
+            });
+        })();
+    </script>
     <script type="module" src="main-v2.js"></script>
     <script>
         // The Android (Capacitor) and Windows (Electron) apps ship their files inside the app,
@@ -142,7 +169,7 @@
         const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
             || location.protocol === 'app:';
         if ('serviceWorker' in navigator && !isNativeApp) {
-            const swVersion = 'v21';
+            const swVersion = 'v22';
             const basePath = window.location.pathname.split('/').slice(0, -1).join('/') + '/';
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register(`${basePath}sw.js?v=${swVersion}`);
