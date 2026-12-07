@@ -99,3 +99,31 @@ After the scoring changed, Master was retuned for it in two steps, each starting
 | Complete new Master vs previous complete Master | `node training/eval-master.mjs <weights.json> <network.json> --seeds 2500` | **+1.29 coins/deal** (95% range 0.81 to 1.76, 15,900 deals); shipped (rounded) version re-checked: +0.89 (0.27 to 1.50, 9,000 deals) |
 
 The results are in `training/results/`. `eval-master.mjs` gives exactly 0 when a Master plays itself, so the comparison has no seat bias.
+
+## v2.7.6: hidden-joker "rank cover" experiment (not shipped)
+
+Idea (from play): before the joker is seen, when throwing a high card, prefer one whose rank you still
+hold, so that whichever rank is revealed as the joker, you are more likely to hold at least one.
+Implemented as two optional weights in `NeuroPolicy.chooseDiscard`: `disc_hidCover` (no pure sequence yet)
+and `disc_hidCoverPure` (pure sequence held, reveal imminent). Each adds a penalty, in discard-score
+units, for throwing the last card of a rank. Absent or 0 means no effect (the shipped setting).
+
+Measured against the shipped Master, duplicate deals, 3 players, 1,200 seeds = 3,600 deals each
+(`eval-master.mjs --offset 5000`), edge in coins per deal with 95% range:
+
+| disc_hidCover / disc_hidCoverPure | Edge | 95% range |
+|---|---|---|
+| 10 / 10 | +0.14 | −0.63 to +0.90 |
+| 25 / 25 | −0.03 | −1.06 to +1.00 |
+| 0 / 50 | −0.18 | −0.66 to +0.30 |
+| 50 / 50 | −1.65 | −2.71 to −0.58 |
+| −25 / −25 (opposite: keep pairs) | −1.33 | −2.29 to −0.38 |
+
+No setting beat Master. Master already leans this way: with a paired and an unpaired high card to choose
+from, it throws from the pair 38% of the time (48% once it holds a pure sequence), while shedding the
+highest card 77% of the time, because under 80 − points scoring dumping points matters more than a
+1-in-13 joker chance. Forcing the opposite (keeping pairs) clearly hurts.
+
+Also in v2.7.6 the hidden-joker rule counts a pure sequence in the dealt 13 cards (`grantInitialJokerReveal`),
+in the app and in `sim.mjs` / `eval-master.mjs`. The weights were not retrained for this; it affects both
+sides equally and only moves the reveal one turn earlier.

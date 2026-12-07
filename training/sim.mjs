@@ -41,7 +41,7 @@ export function playDeal({ seed, seatWeights, hiddenJoker = true, maxTurns = 400
         const n = seatWeights.length;
         const game = new RummyGameLogic(Array.from({ length: n }, (_, i) => `P${i}`), { hiddenJoker, aiDifficulty: 'hard' });
         game.players.forEach((p, i) => { p.isAi = true; p.aiWeights = seatWeights[i]; });
-        for (let k = 0; k < 13; k++) game.players.forEach(p => p.addCards([game.deck.deal()]));
+        for (let k = 0; k < 13; k++) game.players.forEach(p => p.addCards([game.deck.deal()])); game.grantInitialJokerReveal();
         game.turn_state = 'DRAW';
         game.current_player_index = firstPlayer % n;
         for (let turn = 1; turn <= maxTurns; turn++) {

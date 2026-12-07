@@ -22,7 +22,7 @@ function play(seed, candSeat) {
             p.aiWeights = cand ? W : MASTER_AI_WEIGHTS;
             p.aiPolicy = cand ? new NeuroPolicy(P, W) : new NeuroPolicy(Array.from(MASTER_NEURAL_PARAMS), MASTER_AI_WEIGHTS);
         });
-        for (let k = 0; k < 13; k++) g.players.forEach(p => p.addCards([g.deck.deal()]));
+        for (let k = 0; k < 13; k++) g.players.forEach(p => p.addCards([g.deck.deal()])); g.grantInitialJokerReveal();
         g.turn_state = 'DRAW'; g.current_player_index = seed % players;
         for (let t = 0; t < 400; t++) {
             const r = g.executeAiTurn();

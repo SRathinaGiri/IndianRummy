@@ -101,5 +101,17 @@ check(!!s.takeFromStock() && s.discard_pile[0] === top && s.stock_pile.length ==
     check(seqs === 2 && ga.computeHandPoints(pa) === 24, 'auto arrange uses the joker for a second sequence (J Q + joker)');
 }
 
+{
+    // Hidden joker: a pure sequence in the dealt 13 cards gives the right to see the joker at once.
+    const g = new RummyGameLogic(['You', 'AI'], { hiddenJoker: true });
+    g.wild_joker = C('9', 'Clubs');
+    const [h, a] = g.players;
+    h.hand = [C('4','Hearts'), C('5','Hearts'), C('6','Hearts'), C('K','Spades'), C('2','Clubs'), C('8','Diamonds'), C('J','Clubs'), C('3','Spades'), C('Q','Hearts'), C('7','Clubs'), C('A','Diamonds'), C('10','Spades'), C('5','Clubs')];
+    a.hand = [C('4','Hearts'), C('6','Spades'), C('8','Hearts'), C('K','Clubs'), C('2','Diamonds'), C('J','Diamonds'), C('3','Clubs'), C('Q','Spades'), C('7','Hearts'), C('A','Clubs'), C('10','Hearts'), C('5','Diamonds'), C('9','Spades')];
+    h.melds = []; a.melds = []; h.canRevealJoker = false; a.canRevealJoker = false;
+    g.grantInitialJokerReveal();
+    check(h.canRevealJoker === true && a.canRevealJoker === false, 'pure sequence in the dealt hand allows seeing the joker before the first discard');
+}
+
 if (failed) { console.error(`${failed} test(s) failed`); process.exit(1); }
 console.log('All tests passed');

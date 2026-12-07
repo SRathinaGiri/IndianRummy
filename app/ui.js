@@ -92,14 +92,10 @@ export function updateButtons(App) {
     Elements.declareButton.disabled = App.confirmOpen || !(isMyTurn && game.turn_state === 'ACTION' && (totalCardsInHand + humanPlayer.melds.flat().length) === 14);
     
     Elements.revealJokerButton.style.display = game.settings.hiddenJoker ? 'inline-block' : 'none';
-    if (isMyTurn && game.settings.hiddenJoker && !humanPlayer.hasSeenJoker) {
-        humanPlayer.canRevealJoker = false;
-        for (const meld of humanPlayer.melds) {
-            if (game.isPureSequence(meld, 0)) {
-                humanPlayer.canRevealJoker = true;
-                break;
-            }
-        }
+    // The right to see the joker comes from holding a pure sequence (arranged or not) and is kept once earned.
+    if (isMyTurn && game.turn_state === 'DRAW' && game.settings.hiddenJoker && !humanPlayer.hasSeenJoker && !humanPlayer.canRevealJoker) {
+        const key = game.current_player_index + '|' + [...humanPlayer.hand, ...humanPlayer.melds.flat()].map(c => c.rank + c.suit[0]).sort().join(',');
+        if (App.revealCheckKey !== key) { App.revealCheckKey = key; game.updateJokerRevealRight(humanPlayer); }
     }
     Elements.revealJokerButton.disabled = !(isMyTurn && game.turn_state === 'DRAW' && humanPlayer.canRevealJoker && !humanPlayer.hasSeenJoker);
 }

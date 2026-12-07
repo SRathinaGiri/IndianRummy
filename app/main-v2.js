@@ -481,6 +481,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.resetStateForNewGame();
             this.game = saved.game;
             this.humanPlayer = this.game.players[0];
+            if (this.game.players.every(p => p.hand.length + p.melds.flat().length >= 13)) this.game.grantInitialJokerReveal();
             this.pickedFromDiscardThisTurn = saved.controller.pickedFromDiscardThisTurn || null;
             this.pendingAiDeclaration = saved.controller.pendingAiDeclaration || null;
             this.hasArchivedCurrentGame = false;
@@ -634,6 +635,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     this.game.players[p_idx].addCards(dealtCards[p_idx]);
                 }
                 this.humanPlayer.sortHand();
+                this.game.grantInitialJokerReveal();
                 this.isAnimating = false;
                 this.game.turn_state = 'DRAW';
                 this.announceFirstTurn();
@@ -676,6 +678,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.game.players[p_idx].addCards(dealtCards[p_idx]);
             }
             this.humanPlayer.sortHand();
+            this.game.grantInitialJokerReveal();
             this.isAnimating = false;
             this.game.turn_state = 'DRAW';
             this.announceFirstTurn();
@@ -1204,17 +1207,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 muted: this.fastMode,
                 format: Coins.formatCoins
             });
-            // A new title is celebrated here, once the coins have landed (the Statistics screen only names it).
+            // Once the coins have landed (or the animation is skipped), each chip shows the title
+            // for its new total, and any new title is celebrated (the Statistics screen only names it).
             this.titlesCelebrated = false;
             const ups = this.lastTitleUps || [];
-            if (ups.length) {
-                const fx = this.coinFx;
-                fx.done.then(() => {
-                    if (this.coinFx !== fx || this.Elements.showdownScreen.style.display === 'none') return;
-                    this.titlesCelebrated = true;
-                    ups.forEach(t => celebrateTitle(this.Elements.showdownScreen, t, !this.fastMode));
+            const fx = this.coinFx;
+            fx.done.then(() => {
+                if (this.coinFx !== fx) return;
+                this.game.players.forEach((_, i) => {
+                    const t = Coins.titleFor(this.game.scores[i]);
+                    const el = strip.querySelector(`.coin-chip[data-index="${i}"] .chip-title`);
+                    if (el) el.textContent = `${t.icon} ${t.name}`;
                 });
-            }
+                if (!ups.length || this.Elements.showdownScreen.style.display === 'none') return;
+                this.titlesCelebrated = true;
+                ups.forEach(t => celebrateTitle(this.Elements.showdownScreen, t, !this.fastMode));
+            });
         },
 
         // Leave the showdown straight away: stop the coin animation and hide the screen.

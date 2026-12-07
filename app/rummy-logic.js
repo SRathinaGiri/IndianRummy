@@ -170,12 +170,24 @@ export class NeuroPolicy {
         const stock = game.stock_pile.length / 120;
         const players = (game.players.length - 2) / 2;
         const jokers = cards.filter(c => game.isJoker(c, player)).length / 2;
+        let hidCover = 0;
+        if (game.settings.hiddenJoker && !player.hasSeenJoker && (this.w.disc_hidCover || this.w.disc_hidCoverPure)) {
+            const pureNow = player.canRevealJoker || game.hasPureSequenceAvailable({ hand: cards, melds: [], hasSeenJoker: false });
+            hidCover = (pureNow ? this.w.disc_hidCoverPure : this.w.disc_hidCover) || 0;
+        }
 
         const options = [];
         for (const card of pool) {
             if (game.isJoker(card, player) && pool.length > 1) continue;
             if (source === 'discard' && card === drawnCard && pool.length > 1) continue;
-            options.push({ card, score: game._discardScore(card, pool, v, drawnCard, next) });
+            let score = game._discardScore(card, pool, v, drawnCard, next);
+            if (hidCover) {
+                // Joker not yet seen: any rank may turn out to be the joker. Throwing a card whose rank
+                // we still hold keeps that chance; throwing the last card of a rank gives it up.
+                const stillHeld = cards.some(c => c !== card && c.rank === card.rank);
+                if (!stillHeld) score += hidCover;
+            }
+            options.push({ card, score });
         }
         if (!options.length) return pool[0];
         const minScore = Math.min(...options.map(o => o.score));
@@ -1339,16 +1351,27 @@ export class RummyGameLogic {
         player.hand.push(...player.melds.splice(meldIndex, 1)[0]);
         player.sortHand();
     }
+    // Hidden-joker rule: a player may see the joker once their cards hold a pure sequence
+    // (arranged or not). Once earned, the right is kept for the rest of the deal.
+    hasPureSequenceAvailable(player) {
+        const allCards = [...player.hand, ...player.melds.flat()];
+        const { runs } = this._getAllPossibleMelds(allCards, player);
+        return runs.some(run => this.isPureSequence(run, player));
+    }
+    updateJokerRevealRight(player) {
+        if (this.settings.hiddenJoker && !player.canRevealJoker && this.hasPureSequenceAvailable(player)) {
+            player.canRevealJoker = true;
+        }
+        return player.canRevealJoker;
+    }
+    // Called once the 13 cards are dealt: a pure sequence in the dealt hand counts straight away.
+    grantInitialJokerReveal() {
+        this.players.forEach(p => this.updateJokerRevealRight(p));
+    }
     nextTurn() {
         if (this.turn_state === 'ROUND_OVER') return;
         const previousPlayer = this.players[this.current_player_index];
-        if (this.settings.hiddenJoker && !previousPlayer.canRevealJoker) {
-            const allCards = [...previousPlayer.hand, ...previousPlayer.melds.flat()];
-            const { runs } = this._getAllPossibleMelds(allCards, previousPlayer);
-            if (runs.some(run => this.isPureSequence(run, previousPlayer))) {
-               previousPlayer.canRevealJoker = true;
-            }
-        }
+        this.updateJokerRevealRight(previousPlayer);
         previousPlayer.selectedIndices = [];
         this.current_player_index = (this.current_player_index + 1) % this.players.length;
         this.turn_state = 'DRAW';
