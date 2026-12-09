@@ -33,7 +33,7 @@ Classic 13-card Indian Rummy for one player against up to three computer opponen
 
 ## Downloads
 
-- **Android:** the `.apk` from the [latest release](https://github.com/SRathinaGiri/IndianRummy/releases), or the download page at https://srathinagiri.github.io/IndianRummy/. Later versions install over it and keep your coins.
+- **Android:** [Google Play](https://play.google.com/store/apps/details?id=com.srathinagiri.rummy) (recommended, automatic updates), or the `.apk` from the [latest release](https://github.com/SRathinaGiri/IndianRummy/releases), or the download page at https://srathinagiri.github.io/IndianRummy/. Later versions install over it and keep your coins.
 - **Windows:** the installer from the same Releases page.
 - **Classic web version (legacy):** https://srathinagiri.github.io/IndianRummy/legacy/ is the original PWA (fixed rounds, lowest score wins), kept unchanged.
 
