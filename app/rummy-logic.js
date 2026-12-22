@@ -913,6 +913,8 @@ export class RummyGameLogic {
         if (discardTop) {
             if (this.isJoker(discardTop, player)) {
                 pickFromDiscard = true;
+            } else if (this._aiDifficulty() !== 'easy' && this._openCardWin(player, discardTop)) {
+                pickFromDiscard = true;
             } else {
                 const pickupScore = this._scoreDiscardPickup(discardTop, player);
                 const threshold = this._aiDifficulty() === 'easy' ? 1 : this._aiDifficulty() === 'medium' ? 4 : this._weights(player).pick_threshold;
@@ -996,7 +998,7 @@ export class RummyGameLogic {
     _executePolicyTurn(player, policy) {
         const top = this.discard_pile[this.discard_pile.length - 1];
         let source = 'stock';
-        if (top && (this.isJoker(top, player) || policy.decideDraw(this, player, top) === 'discard')) source = 'discard';
+        if (top && (this.isJoker(top, player) || this._openCardWin(player, top) || policy.decideDraw(this, player, top) === 'discard')) source = 'discard';
         const drawnCard = source === 'discard' ? this.takeFromDiscard() : this.takeFromStock();
         if (!drawnCard) return { drawn: null, discarded: null, declared: false, source: null };
         player.lastDrawnCard = drawnCard;
@@ -1078,11 +1080,12 @@ export class RummyGameLogic {
         let draw = null;
         if (withDraw && cards.length === 13 && this.discard_pile.length) {
             const top = this.discard_pile[this.discard_pile.length - 1];
-            const take = MASTER_NEURAL_POLICY.decideDraw(this, player, top) === 'discard';
+            const openWin = this._openCardWin(player, top);
+            const take = !!openWin || this.isJoker(top, player) || MASTER_NEURAL_POLICY.decideDraw(this, player, top) === 'discard';
             draw = { top, take, throwCard: null, declare: false, after: null };
             if (take) {
                 const with14 = [...cards, top];
-                const win = this._findWinningDiscard(with14, player, top);
+                const win = openWin || this._findWinningDiscard(with14, player, top);
                 if (win) { draw.declare = true; draw.throwCard = win.discard; draw.after = 0; }
                 else {
                     const t = MASTER_NEURAL_POLICY.chooseDiscard(this, player, with14, top, 'discard');
@@ -1099,6 +1102,15 @@ export class RummyGameLogic {
             }
         }
         return { cards, mine, ai, discard, declare, after, draw };
+    }
+
+    // Would taking the open card let this player declare straight away? Checked before any
+    // draw decision, so a winning open card is never left for the closed pile.
+    // Returns the declaration ({ discard, melds }) or null.
+    _openCardWin(player, top) {
+        if (!top) return null;
+        const with14 = [...player.hand, ...player.melds.flat(), top];
+        return this._findWinningDiscard(with14, player, top);
     }
 
     // Returns { discard, melds } if throwing some card leaves a valid 13-card declaration.

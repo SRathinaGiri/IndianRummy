@@ -113,5 +113,22 @@ check(!!s.takeFromStock() && s.discard_pile[0] === top && s.stock_pile.length ==
     check(h.canRevealJoker === true && a.canRevealJoker === false, 'pure sequence in the dealt hand allows seeing the joker before the first discard');
 }
 
+{
+    // Your 21 Dec hand: the open 9C completes 9-9-9-9 and frees 3H 4H + joker 5H and K K + joker 5D.
+    // Assist (and the AI) must take it and declare instead of drawing from the closed pile.
+    const g = new RummyGameLogic(['You', 'AI'], { hiddenJoker: false, aiDifficulty: 'master' });
+    g.wild_joker = C('5', 'Diamonds');
+    const p = g.players[0]; p.hasSeenJoker = true; p.melds = [];
+    p.hand = [C('10','Diamonds'), C('J','Diamonds'), C('Q','Diamonds'), C('K','Diamonds'), C('5','Hearts'), C('5','Diamonds'),
+              C('10','Clubs'), C('K','Clubs'), C('9','Hearts'), C('9','Diamonds'), C('9','Spades'), C('3','Hearts'), C('4','Hearts')];
+    g.discard_pile = [C('9','Clubs')];
+    const adv = g.adviseHand(p, null, true);
+    check(adv.draw && adv.draw.take && adv.draw.declare, 'Assist takes an open card that lets you declare at once');
+    const ai = g.players[1]; ai.isAi = true; ai.hasSeenJoker = true; ai.melds = []; ai.hand = [...p.hand];
+    g.discard_pile = [C('9','Clubs')]; g.current_player_index = 1; g.turn_state = 'DRAW';
+    const r = g.executeAiTurn();
+    check(r.source === 'discard' && r.declared, 'Master AI takes a winning open card and declares');
+}
+
 if (failed) { console.error(`${failed} test(s) failed`); process.exit(1); }
 console.log('All tests passed');
